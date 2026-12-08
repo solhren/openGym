@@ -35,7 +35,9 @@ import { effectiveRoutineId } from './queue.js';
 import { stampPut } from './sync-stamps.js';
 import { atomicWrite as durableWrite } from './durable.js';
 import { nutritionRoutes } from './nutrition/routes.js';
-import { foodCatalogRoutes } from './nutrition/food-catalog.js';
+import { nutritionExecutor, nutritionLimits } from './nutrition/executor.js';
+import { foodCatalogRoutes, createCatalogRelay, createCatalogLogger } from './nutrition/food-catalog.js';
+import { nutritionAiRoutes, clearUserAiAuthFile } from './nutrition/ai-routes.js';
 import { experimentalCatalogRelay, selfHostedCatalogConfig } from './nutrition/catalog-local.js';
 import { privateBetaConfig } from './nutrition/catalog-beta.js';
 import { excusedOn, nudgeFor, nudgeWindowOpen, toneOf } from './nudge.js';
@@ -139,7 +141,7 @@ if (INSTANCE_MODE) {
  * reason to refuse to boot. The privilege drop in adapters/spawn.js is the control that does
  * fail closed. */
 const lock = f => { try { fs.chmodSync(path.join(DATA, f), 0o600); } catch { /* not present yet, or host says no */ } };
-['secret', 'db.json', 'coach.json'].forEach(lock);
+['secret', 'db.json', 'coach.json', 'nutrition-ai-auth.json'].forEach(lock);
 
 /* ---------- secret + db ---------- */
 const secretFile = path.join(DATA, 'secret');
@@ -709,7 +711,8 @@ const clearCookie = COOKIE === LEGACY_COOKIE
 const CSRF_EXEMPT = new Set([
   'POST /api/register/options', 'POST /api/register/verify',
   'POST /api/login/options', 'POST /api/login/verify',
-  'POST /api/pair/redeem'
+  'POST /api/pair/redeem',
+  'POST /api/oauth/register', 'POST /api/oauth/token', 'POST /api/oauth/revoke'
 ]);
 const originsMatch = (a, b) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
 function csrfOk(req, key) {
@@ -1981,6 +1984,8 @@ function dataWritable() {
 }
 
 const localCatalogue = await experimentalCatalogRelay({ dataDir: DATA, onEvent: event => console.warn(JSON.stringify({component:'nutrition-local-catalog',...event})) });
+const sharedCatalogRelay = localCatalogue || (!(PERSONAL_BETA || SELF_HOSTED_CATALOG) ? createCatalogRelay({ onEvent: createCatalogLogger() }) : null);
+const nutritionExec = nutritionExecutor({ dataDir: DATA, limits: nutritionLimits() });
 const routes = {
   // 503 rather than a flag in a 200: the container healthcheck is `wget --spider`, which reads
   // the status and nothing else, and an instance that cannot write its data directory is exactly
@@ -2577,9 +2582,10 @@ const routes = {
     db.subs = (db.subs || []).filter(x => x.userId !== u.id);
     dropDeviceLinks(db, u.id);
     presence.delete(u.id);
-    // The training history and any Coach credential of theirs, both outside db.json.
+    // The training history and any Coach/Nutrition AI credentials of theirs, outside db.json.
     try { fs.unlinkSync(stateFile(u.id)); } catch { /* already gone */ }
     try { coachConfig.clearProfileAuth(u.id); } catch { /* nothing stored */ }
+    try { clearUserAiAuthFile(DATA, u.id); } catch { /* nothing stored */ }
     // Their photos and videos — the one place a profile's folder under uploads/ is removed.
     try { MEDIA.removeUser(u.id); } catch (e) { console.error('media: could not remove uploads of', u.id, e.message); }
     saveDb();
@@ -2668,10 +2674,25 @@ const routes = {
   // a cycle. Every one of them is inert while the feature is unconfigured.
   ...coachRoutes({ json, readBody, readSession, requireAdmin }),
 
-  /* ---------- Nutrition (independent v1 publications) ---------- */
-  ...nutritionRoutes({ json, sessionOf, dataDir: DATA, origin: ORIGIN }),
+  /* ---------- Nutrition (independent v1 publications + AI connectors) ---------- */
+  ...nutritionRoutes({ json, sessionOf, dataDir: DATA, origin: ORIGIN, executor: nutritionExec }),
+  ...nutritionAiRoutes({
+    dataDir: DATA,
+    origin: ORIGIN,
+    secret: SECRET,
+    getUsers: () => db.users,
+    readSession,
+    readBody,
+    readState,
+    limitAddress,
+    audit,
+    json,
+    passwordLoginEnabled: () => PASSWORD_LOGIN,
+    getCatalogRelay: () => sharedCatalogRelay,
+    executor: nutritionExec,
+  }),
   // Public catalogue reads never load personal Nutrition documents or forward sessions.
-  ...foodCatalogRoutes({ json, origin: ORIGIN, limitAddress, ...(PERSONAL_BETA || SELF_HOSTED_CATALOG ? {requireUser:readSession} : {}), ...(localCatalogue ? {relay:localCatalogue} : {}) }),
+  ...foodCatalogRoutes({ json, origin: ORIGIN, limitAddress, ...(PERSONAL_BETA || SELF_HOSTED_CATALOG ? {requireUser:readSession} : {}), ...(sharedCatalogRelay ? {relay:sharedCatalogRelay} : {}) }),
 
   /* ---------- photos & videos ---------- */
   // Absent, not refusing, when MEDIA_UPLOADS=0: a 404 is what a server from before the feature
@@ -2728,7 +2749,11 @@ const server = http.createServer(async (req, res) => {
   // (auth is the Authorization header instead), so Allow-Credentials is deliberately never set —
   // reflecting the origin here can't expose the cookie session to anyone.
   const origin = req.headers.origin;
-  if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, WWW-Authenticate');
+  }
   if (req.method === 'OPTIONS') {
     // Chrome's Private Network Access asks before a page reaches a LAN address (a phone pairing
     // with 192.168.x.x); an answer without this header is refused like a CORS failure (#329).
@@ -2740,7 +2765,8 @@ const server = http.createServer(async (req, res) => {
       'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
       // The CF-Access-* pair: a phone's Cloudflare Access service token (frontend lib/cf-access.js),
       // for an Access application that passes OPTIONS through to the origin.
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, CF-Access-Client-Id, CF-Access-Client-Secret',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, CF-Access-Client-Id, CF-Access-Client-Secret, MCP-Protocol-Version, Mcp-Session-Id, Last-Event-ID',
+      'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate',
       'Access-Control-Max-Age': '86400',
       ...(pna ? { 'Access-Control-Allow-Private-Network': 'true' } : {})
     });
@@ -2758,6 +2784,10 @@ const server = http.createServer(async (req, res) => {
   if (mm) { key = req.method + ' /api/media/{hash}'; req.mediaHash = mm[1]; }
   const nm = /^\/api\/nutrition\/(manifests|partitions)\/([0-9a-f]{64})$/.exec(url.pathname);
   if (nm) { key = req.method + ' /api/nutrition/' + nm[1] + '/{digest}'; req.nutritionDigest = nm[2]; }
+  const ae = /^\/api\/nutrition\/assistant\/entries\/([A-Za-z0-9_-]{1,128})$/.exec(url.pathname);
+  if (ae) { key = req.method + ' /api/nutrition/assistant/entries/{id}'; req.aiEntryId = ae[1]; }
+  const at = /^\/api\/nutrition\/ai-tokens\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname);
+  if (at) { key = req.method + ' /api/nutrition/ai-tokens/{id}'; req.aiTokenId = at[1]; }
   const handler = routes[key];
   if (!handler) return json(res, 404, { error: 'not found' });
   if (!csrfOk(req, key)) {

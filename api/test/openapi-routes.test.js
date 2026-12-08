@@ -41,7 +41,11 @@ test('every route the server registers is in openapi.yaml, and nothing else is',
     ...routeKeys(read(path.join(API, 'server.js'))),
     ...routeKeys(read(path.join(API, 'coach', 'routes.js'))),
     ...routeKeys(read(path.join(API, 'nutrition', 'routes.js'))),
-    ...routeKeys(read(path.join(API, 'nutrition', 'food-catalog.js')))
+    ...routeKeys(read(path.join(API, 'nutrition', 'food-catalog.js'))),
+    ...routeKeys(read(path.join(API, 'nutrition', 'ai-routes.js'))),
+    ...routeKeys(read(path.join(API, 'nutrition', 'ai-auth.js'))),
+    ...routeKeys(read(path.join(API, 'nutrition', 'ai-mcp.js'))),
+    ...routeKeys(read(path.join(API, 'nutrition', 'ai-openapi.js')))
   ]);
   const ops = new Set(specOperations(spec));
   assert.ok(routes.size > 40, `only found ${routes.size} routes — the route table moved`);

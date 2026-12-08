@@ -3215,6 +3215,393 @@ paths:
         '503': { $ref: '#/components/responses/NutritionFailure' }
         '507': { $ref: '#/components/responses/NutritionFailure' }
 
+  /api/nutrition/ai-tokens:
+    get:
+      tags: [nutrition]
+      operationId: listNutritionAiTokens
+      summary: List personal AI tokens and OAuth grants for Nutrition connectors
+      responses:
+        '200':
+          description: Endpoint URLs, personal tokens metadata, and active OAuth grants.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  serverOrigin: { type: string }
+                  mcpUrl: { type: string }
+                  openApiUrl: { type: string }
+                  oauthClientId: { type: string }
+                  tokens: { type: array, items: { type: object } }
+                  oauthGrants: { type: array, items: { type: object } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [nutrition]
+      operationId: createNutritionAiToken
+      summary: Create a revocable personal AI Bearer token for Nutrition connectors
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 80 }
+                scope: { type: string, enum: ['nutrition:read nutrition:write', 'nutrition:read'] }
+                expiresInDays: { type: integer, nullable: true, minimum: 1, maximum: 3650 }
+      responses:
+        '200':
+          description: Created token (secret shown once) and public metadata record.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  record: { type: object }
+        '400': { $ref: '#/components/responses/NutritionFailure' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/NutritionFailure' }
+
+  /api/nutrition/ai-tokens/{id}:
+    delete:
+      tags: [nutrition]
+      operationId: revokeNutritionAiToken
+      summary: Revoke a personal AI token or authorized OAuth grant
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Token or grant revoked. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Token or grant not found. }
+
+  /api/nutrition/mcp:
+    post:
+      tags: [nutrition]
+      operationId: callNutritionMcp
+      summary: Remote Nutrition MCP Streamable HTTP JSON-RPC endpoint
+      description: >-
+        Model Context Protocol endpoint for consumer Claude and Google Gemini connectors,
+        authenticated via OAuth 2.1 Bearer access token or personal Nutrition AI token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: JSON-RPC 2.0 response or batch response. }
+        '202': { description: JSON-RPC notification accepted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    get:
+      tags: [nutrition]
+      operationId: getNutritionMcpInfo
+      summary: Nutrition MCP Streamable HTTP GET endpoint
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '405': { description: Streamable HTTP GET SSE stream disabled (use POST). }
+    delete:
+      tags: [nutrition]
+      operationId: closeNutritionMcpSession
+      summary: Close a Nutrition MCP session
+      responses:
+        '200': { description: Session closed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/nutrition/assistant/openapi.json:
+    get:
+      tags: [nutrition]
+      operationId: getNutritionAssistantOpenApi
+      summary: OpenAPI 3.1 schema for ChatGPT Custom GPT Nutrition Actions
+      security: []
+      responses:
+        '200':
+          description: OpenAPI 3.1 JSON schema configured for this instance origin.
+          content:
+            application/json:
+              schema: { type: object }
+
+  /api/nutrition/assistant/day:
+    get:
+      tags: [nutrition]
+      operationId: assistantGetNutritionDay
+      summary: Read daily nutrition entries, macro subtotals, remaining targets, and hydration
+      parameters:
+        - name: date
+          in: query
+          schema: { type: string, format: date }
+        - name: isTrainingDay
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200': { description: Daily nutrition summary. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/nutrition/assistant/summary:
+    get:
+      tags: [nutrition]
+      operationId: assistantGetNutritionSummary
+      summary: Read multi-day nutrition trends, bodyweight, dynamic TDEE, and goal calibration
+      parameters:
+        - name: days
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 90 }
+        - name: endDate
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200': { description: Multi-day nutrition summary and TDEE estimate. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/nutrition/assistant/foods/search:
+    get:
+      tags: [nutrition]
+      operationId: assistantSearchFoods
+      summary: Search personal foods, recipes, recent meals, and food catalog
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: barcode
+          in: query
+          schema: { type: string }
+        - name: meal
+          in: query
+          schema: { type: string, enum: [breakfast, lunch, dinner, snack] }
+        - name: includeCatalog
+          in: query
+          schema: { type: string, enum: ['0', '1'] }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        '200': { description: Matching foods and recipes. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/nutrition/assistant/entries:
+    post:
+      tags: [nutrition]
+      operationId: assistantLogDishes
+      summary: Log 1 to 25 dishes to a meal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [meal, items]
+              properties:
+                date: { type: string, format: date }
+                meal: { type: string, enum: [breakfast, lunch, dinner, snack] }
+                items: { type: array, items: { type: object } }
+      responses:
+        '200': { description: Dishes logged atomically under CAS. }
+        '400': { $ref: '#/components/responses/NutritionFailure' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Missing nutrition:write scope. }
+
+  /api/nutrition/assistant/entries/{id}:
+    put:
+      tags: [nutrition]
+      operationId: assistantUpdateDishEntry
+      summary: Update a logged food entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Food entry updated. }
+        '400': { $ref: '#/components/responses/NutritionFailure' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Missing nutrition:write scope. }
+        '404': { description: Entry not found. }
+    delete:
+      tags: [nutrition]
+      operationId: assistantDeleteDishEntry
+      summary: Delete a logged food or water entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Entry deleted cleanly with tombstone. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Missing nutrition:write scope. }
+        '404': { description: Entry not found. }
+
+  /api/nutrition/assistant/water:
+    post:
+      tags: [nutrition]
+      operationId: assistantLogWater
+      summary: Log water intake in milliliters
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ml]
+              properties:
+                date: { type: string, format: date }
+                ml: { type: number }
+      responses:
+        '200': { description: Water intake logged. }
+        '400': { $ref: '#/components/responses/NutritionFailure' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Missing nutrition:write scope. }
+
+  /api/nutrition/assistant/foods:
+    post:
+      tags: [nutrition]
+      operationId: assistantSavePersonalFood
+      summary: Create or update a custom personal food
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Personal food saved. }
+        '400': { $ref: '#/components/responses/NutritionFailure' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Missing nutrition:write scope. }
+
+  /api/nutrition/assistant/recipes:
+    post:
+      tags: [nutrition]
+      operationId: assistantSaveRecipe
+      summary: Create or update a nutrition recipe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Recipe saved. }
+        '400': { $ref: '#/components/responses/NutritionFailure' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Missing nutrition:write scope. }
+
+  /api/nutrition/assistant/goals:
+    post:
+      tags: [nutrition]
+      operationId: assistantSetNutritionGoals
+      summary: Set daily nutrition and hydration targets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Nutrition goals updated. }
+        '400': { $ref: '#/components/responses/NutritionFailure' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Missing nutrition:write scope. }
+
+  /api/oauth/protected-resource:
+    get:
+      tags: [nutrition]
+      operationId: getOAuthProtectedResourceMetadata
+      summary: OAuth 2.0 Protected Resource Metadata (RFC 9728)
+      security: []
+      responses:
+        '200': { description: Protected resource metadata JSON. }
+
+  /api/oauth/authorization-server:
+    get:
+      tags: [nutrition]
+      operationId: getOAuthAuthorizationServerMetadata
+      summary: OAuth 2.1 Authorization Server Metadata (RFC 8414)
+      security: []
+      responses:
+        '200': { description: Authorization server metadata JSON. }
+
+  /api/oauth/register:
+    post:
+      tags: [nutrition]
+      operationId: registerOAuthClient
+      summary: OAuth 2.0 Dynamic Client Registration (RFC 7591)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [redirect_uris]
+              properties:
+                client_name: { type: string }
+                redirect_uris: { type: array, items: { type: string } }
+                token_endpoint_auth_method: { type: string, enum: [none, client_secret_post, client_secret_basic] }
+      responses:
+        '201': { description: Registered OAuth client metadata. }
+        '400': { description: Invalid client registration metadata. }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/oauth/authorize:
+    get:
+      tags: [nutrition]
+      operationId: oauthAuthorizeConsentPage
+      summary: OAuth 2.1 authorization and consent screen (PKCE S256)
+      security: []
+      responses:
+        '200': { description: Sign-in or consent HTML page. }
+        '400': { description: Invalid OAuth authorization parameters. }
+    post:
+      tags: [nutrition]
+      operationId: oauthAuthorizeSubmit
+      summary: Submit OAuth 2.1 authorization consent decision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '302': { description: Redirect back to client with authorization code or error. }
+        '400': { description: Invalid authorization request. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/oauth/token:
+    post:
+      tags: [nutrition]
+      operationId: oauthTokenExchange
+      summary: OAuth 2.1 token endpoint (authorization_code with PKCE S256 or refresh_token)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Bearer access token and rotated refresh token. }
+        '400': { description: Invalid grant or PKCE failure. }
+        '401': { description: Invalid OAuth client credentials. }
+
+  /api/oauth/revoke:
+    post:
+      tags: [nutrition]
+      operationId: oauthTokenRevoke
+      summary: OAuth 2.0 token revocation endpoint (RFC 7009)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Token revoked (or already inactive). }
+        '401': { description: Invalid OAuth client credentials. }
+
 components:
   parameters:
     NutritionGeneration:

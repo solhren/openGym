@@ -18,11 +18,12 @@ import Goals from './nutrition/Goals.jsx'
 import History, { shiftDay } from './nutrition/History.jsx'
 import Backup from './nutrition/Backup.jsx'
 import Conflicts from './nutrition/Conflicts.jsx'
+import AiConnectors from './nutrition/AiConnectors.jsx'
 import '../nutrition.css'
 
-const views = { journal: 'Journal', bilan: 'Overview', foods: 'Personal foods', recipes: 'Recipes', goals: 'Nutrition goals', history: 'History', backup: 'Backup', conflicts: 'Preserved versions' }
+const views = { journal: 'Journal', bilan: 'Overview', foods: 'Personal foods', recipes: 'Recipes', goals: 'Nutrition goals', history: 'History', backup: 'Backup', conflicts: 'Preserved versions', connectors: 'AI connectors' }
 const primaryViews = { journal: 'plate', bilan: 'chart', foods: 'magnifier', recipes: 'list' }
-const managementViews = ['goals', 'history', 'backup', 'conflicts']
+const managementViews = ['goals', 'history', 'backup', 'conflicts', 'connectors']
 const statuses = { loading: 'Loading…', local: 'Nutrition is saved on this device only', pending: 'Nutrition synchronization pending', syncing: 'Synchronizing Nutrition…', synced: 'Nutrition synchronized', offline: 'Offline: Nutrition changes remain on this device', 'auth-required': 'Sign in again to synchronize Nutrition', unsupported: 'This server does not support Nutrition synchronization', deferred: 'Nutrition synchronization deferred', blocked: 'Nutrition synchronization needs attention', 'session-changed': 'Your session changed. Reopen Nutrition for this account.' }
 
 /** Captures library and journal at the same logical head. Progressive readers verify their
@@ -49,7 +50,7 @@ export function NutritionScreen({ service, status, startupError }) {
   const launchAction = params.get('scan') === '1' ? 'scan' : params.get('add') === '1' ? 'add' : null
   const training = isTrainingDay(S, date)
   const [createFood, setCreateFood] = useState(false), [actionError, setActionError] = useState(null), [suggestedKcal, setSuggestedKcal] = useState(null)
-  const needsLibrary = view !== 'backup' && view !== 'conflicts'
+  const needsLibrary = !['backup', 'conflicts', 'connectors'].includes(view)
   const content = useRead(needsLibrary ? service : null, status.revision, { date, view }, () => loadNutritionView(service, date, view === 'journal'))
   const go = (target, day = date) => { setCreateFood(false); setActionError(null); setParams({ view: target, date: day }) }
   const retry = async () => { setActionError(null); try { await service.refresh(); content.reload() } catch (error) { setActionError(error) } }
@@ -76,6 +77,7 @@ export function NutritionScreen({ service, status, startupError }) {
       {service && needsLibrary && !content.data && !content.error && <p role="status">{t('Loading…')}</p>}
       {service && view === 'backup' && <Backup service={service} status={status} />}
       {service && view === 'conflicts' && <Conflicts service={service} status={status} />}
+      {service && view === 'connectors' && <AiConnectors />}
       {content.data?.status === 'recovery-required' ? <p role="alert">{t('Storage needs recovery. Your data has not been erased.')}</p> : service && content.data && <>
         {view === 'journal' && <Journal key={date} {...props} isTrainingDay={training} launchAction={launchAction} onClearLaunchAction={() => setParams({ view: 'journal', date }, { replace: true })} onCreateFood={() => { go('foods'); setCreateFood(true) }} />}
         {view === 'bilan' && <Bilan {...props} isTrainingDay={training} openDay={day => go('journal', day)} openGoals={() => go('goals')} onSuggestKcal={setSuggestedKcal} />}
