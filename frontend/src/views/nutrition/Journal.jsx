@@ -21,7 +21,9 @@ export function IntakeIndicators({ summary }) {
   const distribution = macroEnergy(summary.totals)
   const activeTargets = summary.activeTargets ?? summary.goal?.targets ?? null
   const hasFiberTarget = activeTargets?.fiber != null
-  const indicatorKeys = hasFiberTarget ? ['kcal', 'protein', 'carbs', 'fat', 'fiber'] : ['kcal', 'protein', 'carbs', 'fat']
+  const hasSugarTarget = activeTargets?.sugar != null
+  const indicatorKeys = ['kcal', 'protein', 'carbs', 'fat', ...(hasFiberTarget ? ['fiber'] : []), ...(hasSugarTarget ? ['sugar'] : [])]
+  const subMacroKeys = ['sugar', 'fiber'].filter(k => !indicatorKeys.includes(k))
   const hasTrainingTargets = Boolean(summary.goal?.trainingTargets && Object.values(summary.goal.trainingTargets).some(v => v != null))
 
   return <section className="card nutrition-summary" aria-label={t('Daily nutrition')}>
@@ -33,7 +35,7 @@ export function IntakeIndicators({ summary }) {
         </span>
       </div>
     )}
-    <div className={`nutrition-indicators${hasFiberTarget ? ' has-fiber' : ''}`}>{indicatorKeys.map(k => {
+    <div className={`nutrition-indicators${hasFiberTarget || hasSugarTarget ? ' has-fiber' : ''}`}>{indicatorKeys.map(k => {
       const value = summary.totals[k], target = activeTargets?.[k], remaining = summary.remaining[k]
       return <div key={k} className={`nutrition-indicator nutrition-indicator-${k}`}><div className="nutrition-metric-label"><h2>{t(labels[k])}</h2>{k === 'kcal' && <Icon name="flame" />}</div><strong>{fmt(value)} <small>{k === 'kcal' ? 'kcal' : 'g'}</small></strong>
         <GoalStatus target={target} remaining={remaining} overlapping={summary.overlapping}>
@@ -42,6 +44,21 @@ export function IntakeIndicators({ summary }) {
         {summary.missing[k] > 0 && <p className="muted small">{t('{0} entries have unknown values; known subtotal: {1}', summary.missing[k], fmt(summary.knownTotals[k]))}</p>}
       </div>
     })}</div>
+    {subMacroKeys.length > 0 && (
+      <div className="nutrition-submacros">
+        {subMacroKeys.map(k => {
+          const val = summary.totals[k] != null
+            ? summary.totals[k]
+            : (summary.count > 0 && summary.missing[k] < summary.count
+              ? summary.knownTotals[k]
+              : (summary.count === 0 ? 0 : null))
+          return <span key={k} className="nutrition-submacro-chip" data-submacro={k}>
+            <span>{t(labels[k])}</span>
+            <strong>{fmt(val)}{val != null ? ' g' : ''}</strong>
+          </span>
+        })}
+      </div>
+    )}
     {distribution.totalKcal != null && distribution.totalKcal > 0 && <details className="nutrition-breakdown"><summary>{t('Details')}</summary><p className="muted small">{t('Macro energy distribution (4/4/9)')}: {['protein', 'carbs', 'fat'].map(k => `${t(labels[k])} ${fmt(distribution.percent[k])}%`).join(' · ')}</p></details>}
   </section>
 }
@@ -82,6 +99,7 @@ export function QuickAddEditor({ existing = null, inline = false, date, meal, on
   const [kcal, setKcal] = useState(() => existing?.snapshot?.nutrients?.kcal != null ? String(existing.snapshot.nutrients.kcal) : '')
   const [protein, setProtein] = useState(() => existing?.snapshot?.nutrients?.protein != null ? String(existing.snapshot.nutrients.protein) : '')
   const [carbs, setCarbs] = useState(() => existing?.snapshot?.nutrients?.carbs != null ? String(existing.snapshot.nutrients.carbs) : '')
+  const [sugar, setSugar] = useState(() => existing?.snapshot?.nutrients?.sugar != null ? String(existing.snapshot.nutrients.sugar) : '')
   const [fat, setFat] = useState(() => existing?.snapshot?.nutrients?.fat != null ? String(existing.snapshot.nutrients.fat) : '')
   const [fiber, setFiber] = useState(() => existing?.snapshot?.nutrients?.fiber != null ? String(existing.snapshot.nutrients.fiber) : '')
   const [localMeal, setLocalMeal] = useState(() => existing?.meal ?? meal)
@@ -106,6 +124,7 @@ export function QuickAddEditor({ existing = null, inline = false, date, meal, on
       const kcalNum = nutritionNumber(kcal, false)
       const p = nutritionNumber(protein, true)
       const c = nutritionNumber(carbs, true)
+      const su = nutritionNumber(sugar, true)
       const fa = nutritionNumber(fat, true)
       const fi = nutritionNumber(fiber, true)
       const entry = createQuickAddEntry({
@@ -116,6 +135,7 @@ export function QuickAddEditor({ existing = null, inline = false, date, meal, on
         kcal: kcalNum,
         protein: p,
         carbs: c,
+        sugar: su,
         fat: fa,
         fiber: fi,
         note,
@@ -127,6 +147,7 @@ export function QuickAddEditor({ existing = null, inline = false, date, meal, on
         setKcal('')
         setProtein('')
         setCarbs('')
+        setSugar('')
         setFat('')
         setFiber('')
         setNote('')
@@ -157,6 +178,7 @@ export function QuickAddEditor({ existing = null, inline = false, date, meal, on
     <div className="nutrition-quick-add-macros">
       <Field label="Protein"><TextField inputMode="decimal" value={protein} onChange={e => setProtein(e.target.value)} /></Field>
       <Field label="Carbohydrates"><TextField inputMode="decimal" value={carbs} onChange={e => setCarbs(e.target.value)} /></Field>
+      <Field label={labels.sugar ?? 'Sugar'}><TextField inputMode="decimal" value={sugar} onChange={e => setSugar(e.target.value)} /></Field>
       <Field label="Fat"><TextField inputMode="decimal" value={fat} onChange={e => setFat(e.target.value)} /></Field>
       <Field label={labels.fiber ?? 'Fiber'}><TextField inputMode="decimal" value={fiber} onChange={e => setFiber(e.target.value)} /></Field>
     </div>
@@ -637,7 +659,16 @@ export default function Journal({
     <HydrationBar summary={summary} date={date} service={service} status={status} />
     <div className="nutrition-meals">{MEALS.map(meal => {
       const entries = nonWaterTodayEntries.filter(e => e.meal === meal)
-      const totals = sumFoodEntries(entries).totals
+      const mealSum = sumFoodEntries(entries)
+      const totals = mealSum.totals
+      const displayTotals = {
+        ...totals,
+        ...Object.fromEntries(
+          ['sugar', 'fiber']
+            .filter(k => totals[k] == null && entries.length > 0 && mealSum.missing[k] < entries.length)
+            .map(k => [k, mealSum.knownTotals[k]])
+        ),
+      }
       const yesterdayMealEntries = yesterdayEntries.filter(e => e.meal === meal)
       const hasMenuActions = yesterdayMealEntries.length > 0 || entries.length > 0
       const isDuplicating = duplicateState?.sourceMeal === meal
@@ -744,7 +775,7 @@ export default function Journal({
               <DeleteAction compact name={e.snapshot.name} busy={status.busy} remove={() => service.remove('foodEntries', e)} /></div>
             <div className="nutrition-entry-footer"><details className="nutrition-entry-details"><summary>{t('Details')}</summary><NutrientValues values={values} /></details><div className="nutrition-entry-source"><FoodSource food={e.snapshot} /></div></div>
           </li>
-        })}</ul><div className="nutrition-meal-totals"><NutrientValues values={totals} /></div></>}
+        })}</ul><div className="nutrition-meal-totals"><NutrientValues values={displayTotals} /></div></>}
       </section>
     })}</div>
   </>

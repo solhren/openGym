@@ -121,6 +121,7 @@ export function createQuickAddEntry({
   carbs = null,
   fat = null,
   fiber = null,
+  sugar = null,
   note = '',
 } = {}) {
   check(isNutritionDate(date), 'quickAdd', 'invalid_date')
@@ -132,10 +133,11 @@ export function createQuickAddEntry({
   const c = optionalMacro(carbs)
   const fa = optionalMacro(fat)
   const fi = optionalMacro(fiber)
+  const s = optionalMacro(sugar)
 
   const cleanName = String(name ?? '').trim() || 'Ajout rapide'
   const entryId = existing?.id ?? id
-  const refGrams = Math.max(100, Math.ceil((p || 0) + (c || 0) + (fa || 0) + (fi || 0) + 1))
+  const refGrams = Math.max(100, Math.ceil((p || 0) + Math.max(c || 0, s || 0) + (fa || 0) + (fi || 0) + 1))
 
   const snapshot = {
     schemaVersion: NUTRITION_SCHEMA_VERSION,
@@ -150,7 +152,7 @@ export function createQuickAddEntry({
       carbs: c,
       fat: fa,
       fiber: fi,
-      sugar: null,
+      sugar: s,
       saturatedFat: null,
       sodium: null,
     },

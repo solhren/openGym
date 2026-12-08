@@ -200,12 +200,13 @@ describe('Bilan visual analytics dashboard', () => {
       },
     })
 
-    // Section 1: Training day badge + active training targets (2400 kcal, 170g P, 260g C, 35g Fiber)
+    // Section 1: Training day badge + active training targets (2400 kcal, 170g P, 260g C, 35g Fiber) and partial known sugar (36g / 40 max)
     expect(host.querySelector('[data-day-badge="training"]').textContent).toContain('Training day')
     expect(host.textContent).toContain('Training targets active')
     expect(host.textContent).toContain('1800 / 2400 kcal')
     expect(host.querySelector('[data-macro-row="protein"]').textContent).toContain('135 / 170 g')
     expect(host.querySelector('[data-macro-row="carbs"]').textContent).toContain('190 / 260 g')
+    expect(host.querySelector('[data-macro-row="sugar"]').textContent).toContain('36 / 40 max g')
     expect(host.querySelector('[data-hydration-gauge="true"]').textContent).toContain('1,750 / 3,000 ml')
 
     await click('Goals')
@@ -224,14 +225,15 @@ describe('Bilan visual analytics dashboard', () => {
     expect(tdeeSec.querySelector('[data-unlock-req="weight"]').textContent).toContain('2 / 4 weigh-ins')
     expect(tdeeSec.querySelector('[data-weight-trend-chart="true"] svg')).toBeTruthy()
 
-    // Section 4: Stepped target line because 2026-10-28 is training (2400) while earlier days are rest (2000)
+    // Section 4: Stepped target line because 2026-10-28 is training (2400) while earlier days are rest (2000) + Sugar metric trend option
     const trendsSec = host.querySelector('[data-bilan-section="trends"]')
     expect(trendsSec.querySelector('[data-target-line="stepped"]')).toBeTruthy()
+    expect(trendsSec.querySelector('button.bilan-pill[aria-pressed]') && [...trendsSec.querySelectorAll('button.bilan-pill')].some(b => b.textContent.trim() === 'Sugar')).toBe(true)
 
-    // Section 5: Quality gauges for Fiber, Sugar, Saturated fat, Sodium
+    // Section 5: Quality gauges for Fiber, Sugar (36 g known despite Quick Add null), Saturated fat, Sodium
     const qualitySec = host.querySelector('[data-bilan-section="quality"]')
     expect(qualitySec.querySelector('[data-quality-key="fiber"]')).toBeTruthy()
-    expect(qualitySec.querySelector('[data-quality-key="sugar"]')).toBeTruthy()
+    expect(qualitySec.querySelector('[data-quality-key="sugar"]').textContent).toContain('36 / 40 g max')
     expect(qualitySec.querySelector('[data-quality-key="saturatedFat"]')).toBeTruthy()
     expect(qualitySec.querySelector('[data-quality-key="sodium"]')).toBeTruthy()
 

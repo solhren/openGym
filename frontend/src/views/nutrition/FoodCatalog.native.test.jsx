@@ -37,3 +37,33 @@ test('native cancellation leaves no error, provider request or journal entry',as
 test('camera refusal is explicit and never starts capture or requests a product',async()=>{scanner.checkPermissions.mockResolvedValue({camera:'prompt'});await open();await click('Scan product barcode');await wait(()=>host.querySelector('[role="alert"]'));expect(host.textContent).toContain('Camera permission is needed');expect(scanner.scan).not.toHaveBeenCalled();expect(local).not.toHaveBeenCalled()})
 for(const [status,code,message]of[[404,'catalog-not-found','No catalogue products found'],[409,'catalog-ambiguous-barcode','Several local products share this barcode']])test(`scan status ${status} cannot enable quantity or create an entry`,async()=>{local.mockResolvedValue(response({code},status));await open();await click('Scan product barcode');await wait(()=>host.querySelector('[role="alert"]'));expect(host.textContent).toContain(message);expect(host.textContent).not.toContain('Choose quantity');expect((await service.day('2026-10-27')).entries).toHaveLength(0);expect(remote).not.toHaveBeenCalled()})
 test('a scanned identity without a reliable reference remains visibly non-addable',async()=>{const p={...localRecord(),food:null,reference:null,validationStatus:'needs-verification'};scanner.scan.mockResolvedValue({barcodes:[{rawValue:p.code,format:'EAN_8'}]});local.mockResolvedValue(response(localBody({product:p})));await open();await click('Scan product barcode');await wait(()=>host.querySelector('.nutrition-product'));expect(host.textContent).toContain('cannot be added');expect(host.textContent).not.toContain('Choose quantity');expect((await service.day('2026-10-27')).entries).toHaveLength(0)})
+
+test('embedded unified picker: very first scan populates search field and loads product + sugar even when capabilities settle asynchronously',async()=>{
+ service.close();await fixture.reopen()
+ const baseSpread=(await referenceFixture('spread')).record
+ const spread={...baseSpread,food:{...baseSpread.food,nutrients:{...baseSpread.food.nutrients,sugar:56.3}}}
+ scanner.scan.mockResolvedValue({barcodes:[{rawValue:spread.code,format:'EAN_13'}]})
+ local=vi.fn(async()=>response(localBody({product:spread})))
+ const cap=async()=>{await new Promise(r=>setTimeout(r,15));return response(localCapabilities)}
+ service=createNutritionUISession({store:fixture.store,session:fixture.session.value,getSession:()=>fixture.session.value,online:()=>false,catalogLocalOnly:true,catalogTransport:remote,catalogLocalTransport:local,catalogCapabilitiesTransport:cap})
+ await act(async()=>root.unmount());root=createRoot(host);await mount()
+ await click('Add food')
+ await act(async()=>host.querySelector('[aria-label="Scan product barcode"]').click())
+ await wait(()=>host.querySelector('.nutrition-catalog-embedded .nutrition-product'))
+ expect(scanner.scan).toHaveBeenCalledTimes(1)
+ expect(host.querySelector('input[aria-label="Search foods and recipes"]').value).toBe(spread.code)
+ expect(local.mock.calls.some(([u])=>u.includes('code='+spread.code))).toBe(true)
+ expect(host.textContent).toContain('Sugar')
+ expect(host.textContent).toContain('56.3 g')
+})
+
+test('launch query ?scan=1 triggers first-open native scan directly without dropping the barcode',async()=>{
+ service.close();await fixture.reopen()
+ service=createNutritionUISession({store:fixture.store,session:fixture.session.value,getSession:()=>fixture.session.value,online:()=>false,catalogLocalOnly:true,catalogTransport:remote,catalogLocalTransport:local,catalogCapabilitiesTransport:async()=>response(localCapabilities)})
+ await act(async()=>root.unmount());root=createRoot(host)
+ function App(){const status=useSyncExternalStore(service.subscribe,service.getSnapshot);return <NutritionScreen service={service} status={status}/>}
+ await act(async()=>root.render(<MemoryRouter initialEntries={['/nutrition?view=journal&date=2026-10-27&scan=1']}><App/></MemoryRouter>))
+ await wait(()=>host.querySelector('.nutrition-catalog-embedded .nutrition-product'))
+ expect(scanner.scan).toHaveBeenCalledTimes(1)
+ expect(host.querySelector('input[aria-label="Search foods and recipes"]').value).toBe(record.code)
+})

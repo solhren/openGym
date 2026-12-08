@@ -39,7 +39,7 @@ export default function History({ service, status, date, data, openDay }) {
   }, [days, metric])
   const logged = days.filter(d => d.count > 0 && d.totals[metric] != null), average = logged.length ? logged.reduce((sum, d) => sum + d.totals[metric], 0) / logged.length : null
   return <><div className="nutrition-grid"><Select label="Period" value={range} onChange={setRange} options={[{ value: 'week', label: t('Last 7 days') }, { value: 'month', label: t('Month') }]} />
-    <Select label="Nutrient" value={metric} onChange={setMetric} options={['kcal', 'protein', 'carbs', 'fat'].map(value => ({ value, label: t(labels[value]) }))} /></div>
+    <Select label="Nutrient" value={metric} onChange={setMetric} options={['kcal', 'protein', 'carbs', 'sugar', 'fat', 'fiber'].map(value => ({ value, label: t(labels[value]) }))} /></div>
     <ErrorNotice error={result.error} />{result.error && <Button onClick={result.reload}>{t('Retry')}</Button>}
     {!result.data && !result.error && <p role="status">{t('Loading…')}</p>}
     {result.data && <><section className="card"><h2>{t('Nutrition history')}</h2><p>{t('Average on recorded days')}: {fmt(average)} {metric === 'kcal' ? 'kcal' : 'g'}</p>

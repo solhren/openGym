@@ -90,6 +90,43 @@ test('quick add helper handles large macro totals (>100g) and preserves existing
   expect(validateFoodEntry(edited)).toEqual([])
 
   expect(() => createQuickAddEntry({ date: '2026-10-10', meal: 'lunch', kcal: -10 })).toThrow()
+
+  const sweet = createQuickAddEntry({
+    id: 'qa-sweet',
+    date: '2026-10-10',
+    meal: 'snack',
+    name: 'Pastry',
+    kcal: 400,
+    carbs: 50,
+    sugar: 32,
+  })
+  expect(validateFoodEntry(sweet)).toEqual([])
+  expect(nutrientsForQuantity(sweet.snapshot, sweet.quantity).sugar).toBe(32)
+
+  // >100g sugar without carbs still fits scaled reference.amount
+  const bigSugar = createQuickAddEntry({
+    id: 'qa-big-sugar',
+    date: '2026-10-10',
+    meal: 'snack',
+    name: 'Candy bag',
+    kcal: 500,
+    sugar: 120,
+  })
+  expect(validateFoodEntry(bigSugar)).toEqual([])
+  expect(bigSugar.snapshot.reference.amount).toBeGreaterThanOrEqual(120)
+  expect(nutrientsForQuantity(bigSugar.snapshot, bigSugar.quantity).sugar).toBe(120)
+
+  // sugar > carbs fails validation
+  const invalidSugar = createQuickAddEntry({
+    id: 'qa-bad-sugar',
+    date: '2026-10-10',
+    meal: 'snack',
+    name: 'Invalid',
+    kcal: 200,
+    carbs: 20,
+    sugar: 30,
+  })
+  expect(validateFoodEntry(invalidSugar).some(i => i.code === 'exceeds_parent_nutrient')).toBe(true)
 })
 
 test('meal copy helper builds valid batch commands while excluding water entries and cloning snapshots', () => {

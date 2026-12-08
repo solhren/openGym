@@ -319,3 +319,22 @@ test('Overview tab links to Goals and back, and selecting a bar day opens that d
   await act(async () => host.querySelector('[data-day-hit="2026-10-09"]').dispatchEvent(new MouseEvent('click', { bubbles: true })))
   await wait(() => field('Date').value === '2026-10-09' && buttons().some(b => b.textContent.trim() === 'Add food'))
 })
+
+test('switching a recipe ingredient Unit to a portion atomically sets Quantity to 1 without stale-closure overwrite', async () => {
+  await mount('/nutrition?view=recipes&date=2026-10-10', async ui => ui.save('customFoods', food()))
+  await click('Create recipe')
+  await type('Name', 'Portioned oats')
+  await click('Add ingredient')
+  const ingredient = host.querySelector('.nutrition-ingredient')
+  expect(field('Quantity', ingredient).value).toBe('100')
+  expect(field('Unit', ingredient).value).toBe('g')
+
+  await type('Unit', 'portion:scoop', ingredient)
+  expect(field('Unit', ingredient).value).toBe('portion:scoop')
+  expect(field('Quantity', ingredient).value).toBe('1')
+
+  await save()
+  await wait(() => !host.querySelector('form'))
+  const saved = (await ui.library()).domains.flatMap(p => p.records.recipes ?? [])[0]
+  expect(saved.ingredients[0].quantity).toEqual({ amount: 1, unit: 'portion', portionId: 'scoop' })
+})

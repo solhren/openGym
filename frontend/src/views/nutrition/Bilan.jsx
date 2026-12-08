@@ -22,7 +22,7 @@ import {
 } from './NutritionCharts.jsx'
 import './Bilan.css'
 
-const SNAPSHOT_MACROS = ['protein', 'carbs', 'fat', 'fiber']
+const SNAPSHOT_MACROS = ['protein', 'carbs', 'sugar', 'fat', 'fiber']
 const MEAL_ORDER = ['breakfast', 'lunch', 'dinner', 'snack']
 const PERIOD_OPTIONS = [
   { days: 7, label: '7d' },
@@ -33,10 +33,18 @@ const TREND_METRICS = [
   { key: 'kcal', label: 'Calories', unit: 'kcal' },
   { key: 'protein', label: 'Protein', unit: 'g' },
   { key: 'carbs', label: 'Carbohydrates', unit: 'g' },
+  { key: 'sugar', label: 'Sugar', unit: 'g' },
   { key: 'fat', label: 'Fat', unit: 'g' },
   { key: 'fiber', label: 'Fiber', unit: 'g' },
   { key: 'water', label: 'Water', unit: 'ml' },
 ]
+
+function knownNutrientValue(summary, key) {
+  if (!summary || summary.count === 0) return null
+  if (summary.totals?.[key] != null) return summary.totals[key]
+  if ((summary.missing?.[key] ?? summary.count) < summary.count) return summary.knownTotals?.[key] ?? null
+  return null
+}
 
 function computeTargetPercents(activeTargets) {
   if (!activeTargets) return null
@@ -326,7 +334,7 @@ export default function Bilan({
     })
     const value = metric === 'water'
       ? ((d.waterEntries?.length ?? 0) > 0 || d.waterMl > 0 || d.count > 0 ? d.waterMl : null)
-      : (d.count > 0 && d.totals[metric] != null ? d.totals[metric] : null)
+      : knownNutrientValue(d, metric)
     const target = d.overlapping
       ? null
       : metric === 'water'
@@ -415,7 +423,7 @@ export default function Bilan({
       key: 'fiber',
       label: t(labels.fiber),
       kind: 'min',
-      value: todaySummary.count > 0 ? todaySummary.totals.fiber : 0,
+      value: todaySummary.count > 0 ? knownNutrientValue(todaySummary, 'fiber') : 0,
       target: todaySummary.activeTargets?.fiber ?? null,
       unit: 'g',
     },
@@ -423,7 +431,7 @@ export default function Bilan({
       key: 'sugar',
       label: t(labels.sugar),
       kind: 'max',
-      value: todaySummary.count > 0 ? todaySummary.totals.sugar : 0,
+      value: todaySummary.count > 0 ? knownNutrientValue(todaySummary, 'sugar') : 0,
       target: todaySummary.activeTargets?.sugar ?? null,
       unit: 'g',
     },
@@ -431,7 +439,7 @@ export default function Bilan({
       key: 'saturatedFat',
       label: t(labels.saturatedFat),
       kind: 'max',
-      value: todaySummary.count > 0 ? todaySummary.totals.saturatedFat : 0,
+      value: todaySummary.count > 0 ? knownNutrientValue(todaySummary, 'saturatedFat') : 0,
       target: todaySummary.activeTargets?.saturatedFat ?? null,
       unit: 'g',
     },
@@ -439,7 +447,7 @@ export default function Bilan({
       key: 'sodium',
       label: t(labels.sodium),
       kind: 'max',
-      value: todaySummary.count > 0 ? todaySummary.totals.sodium : 0,
+      value: todaySummary.count > 0 ? knownNutrientValue(todaySummary, 'sodium') : 0,
       target: todaySummary.activeTargets?.sodium ?? null,
       unit: 'g',
     },
@@ -490,13 +498,15 @@ export default function Bilan({
 
           <div className="bilan-macros-col">
             {SNAPSHOT_MACROS.map(k => {
-              const consumed = todaySummary.totals[k] ?? 0
+              const rawVal = knownNutrientValue(todaySummary, k)
+              const consumed = rawVal ?? 0
               const target = todaySummary.activeTargets?.[k] ?? null
               const hasTarget = target != null && target > 0
+              const isCeiling = k === 'sugar'
               const pct = hasTarget
                 ? Math.min(100, Math.round((Math.max(0, consumed) / target) * 100))
                 : (consumed > 0 ? 32 : 0)
-              const isOver = hasTarget && consumed > target * 1.05
+              const isOver = hasTarget && (isCeiling ? consumed > target : consumed > target * 1.05)
               return (
                 <div className="bilan-macro-row" key={k} data-macro-row={k}>
                   <div className="bilan-macro-line">
@@ -509,8 +519,8 @@ export default function Bilan({
                       {t(labels[k])}
                     </span>
                     <span className={`bilan-macro-val${isOver ? ' is-over' : ''}`}>
-                      <strong>{fmt(consumed)}</strong>
-                      {target != null ? ` / ${fmt(target)}` : ''} g
+                      <strong>{rawVal != null || todaySummary.count === 0 ? fmt(consumed) : fmt(null)}</strong>
+                      {target != null ? ` / ${fmt(target)}${isCeiling ? ` ${t('max')}` : ''}` : ''} g
                     </span>
                   </div>
                   <div

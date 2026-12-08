@@ -126,3 +126,19 @@ test('fiber indicator renders as fifth card whenever activeTargets.fiber is defi
   expect(fiberCard.querySelector('progress').max).toBe(30)
   expect(fiberCard.querySelector('progress').value).toBe(5)
 })
+
+test('sugar chip shows in summary without a sugar goal and promotes to goal card when targets.sugar is set', async () => {
+  await show([goal({ kcal: 2000, protein: 140, carbs: 200, fat: 65 })], [entry()])
+  expect(cards()).toHaveLength(4)
+  const sugarChip = host.querySelector('[data-submacro="sugar"]')
+  expect(sugarChip).toBeTruthy()
+  expect(sugarChip.textContent).toContain('Sugar')
+  expect(sugarChip.textContent).toContain('0.5 g')
+
+  await show([goal({ kcal: 2000, protein: 140, carbs: 200, fat: 65, sugar: 40 })], [entry()])
+  expect(cards()).toHaveLength(5)
+  expect(host.querySelector('[data-submacro="sugar"]')).toBeNull()
+  const sugarCard = host.querySelector('.nutrition-indicator-sugar')
+  expect(sugarCard).toBeTruthy()
+  expect(sugarCard.textContent).toContain('39.5 remaining')
+})

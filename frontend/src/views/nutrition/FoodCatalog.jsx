@@ -40,11 +40,13 @@ export default function FoodCatalog({
   const [provider, setProvider] = useState(null)
   const [local, setLocal] = useState(false), [open, setOpen] = useState(false), [activeOption, setActiveOption] = useState(-1), [composing, setComposing] = useState(false)
   const input = useRef(null), timer = useRef(null), scanActive = useRef(false), listId = useId()
-  const detail = useRef(null), localRef = useRef(false), probedRef = useRef(false), skipNextExternalRef = useRef(null), lastAutoScanRef = useRef(false)
+  const detail = useRef(null), localRef = useRef(false), providerRef = useRef(null), probedRef = useRef(false)
+  const skipNextExternalRef = useRef(null), lastAutoScanRef = useRef(false), lastExternalRef = useRef(embedded ? String(externalQuery ?? '') : null)
   localRef.current = local
+  providerRef.current = provider
 
   useEffect(() => { if (selected) detail.current?.focus() }, [selected])
-  const task = useRef(null), epoch = useRef(0), alive = useRef(true)
+  const task = useRef(null), epoch = useRef(0), scanEpoch = useRef(0), alive = useRef(true)
 
   useEffect(() => {
     onStateChange?.({
@@ -56,21 +58,24 @@ export default function FoodCatalog({
   }, [provider, result, selected, loading, camera, onStateChange])
 
   useEffect(() => {
-    alive.current = true; localRef.current = false; probedRef.current = false
+    alive.current = true; localRef.current = false; providerRef.current = null; probedRef.current = false
+    lastExternalRef.current = embedded ? String(externalQuery ?? '') : null
+    scanEpoch.current++
     setLocal(false); setProvider(null); setQuery(''); setResult(null); setSelected(null); setError(null); setOpen(false); setActiveOption(-1); setLoading(false); setCamera(null)
     const controller = new AbortController()
     if (!embedded) {
-      probedRef.current = true
       service.catalog.capabilities?.({ signal: controller.signal }).then(value => {
         if (!controller.signal.aborted && alive.current) {
           service.assertCurrent()
+          probedRef.current = true
           localRef.current = value.textSearch === 'local'
+          providerRef.current = value.provider ?? null
           setLocal(value.textSearch === 'local')
           setProvider(value.provider ?? null)
         }
       }).catch(() => {})
     }
-    return () => { alive.current = false; epoch.current++; task.current?.abort(); controller.abort(); clearTimeout(timer.current) }
+    return () => { alive.current = false; epoch.current++; scanEpoch.current++; task.current?.abort(); controller.abort(); clearTimeout(timer.current) }
   }, [service, embedded])
 
   const cancel = () => { clearTimeout(timer.current); epoch.current++; task.current?.abort(); setLoading(false) }
@@ -82,28 +87,33 @@ export default function FoodCatalog({
     setOpen(!embedded && isLocal && kind === 'text' && document.activeElement === input.current)
     try {
       if (embedded && !probedRef.current && service.catalog.capabilities) {
-        probedRef.current = true
         try {
           const cap = await service.catalog.capabilities({ signal: controller.signal })
           service.assertCurrent()
+          probedRef.current = true
           if (alive.current && token === epoch.current) {
             isLocal = cap.textSearch === 'local'
             localRef.current = isLocal
+            providerRef.current = cap.provider ?? null
             setLocal(isLocal)
             setProvider(cap.provider ?? null)
           }
         } catch { /* explicit remote fallback when capabilities endpoint is absent */ }
       }
-      const options = { signal: controller.signal, language: getLang().slice(0, 2), page, localOnly: (isLocal || Boolean(service.catalog.localOnly)) && kind === 'text' }
+      const effectiveKind = kind === 'barcode' && providerRef.current === 'ciqual' ? 'text' : kind
+      const options = { signal: controller.signal, language: getLang().slice(0, 2), page, localOnly: (isLocal || Boolean(service.catalog.localOnly)) && effectiveKind === 'text' }
       // A failed initial capability probe must not latch V1 unavailable forever.
       // Only retry on an actual search; never downgrade to a food provider.
       if (service.catalog.localOnly && service.catalog.localReady === false) {
         const capabilities = await service.catalog.capabilities({ signal: controller.signal }); service.assertCurrent()
-        if (alive.current && token === epoch.current) setProvider(capabilities.provider ?? null)
+        if (alive.current && token === epoch.current) {
+          providerRef.current = capabilities.provider ?? null
+          setProvider(capabilities.provider ?? null)
+        }
       }
-      const found = kind === 'barcode' ? await service.catalog.product(value.trim(), options) : await service.catalog.search(value, options)
+      const found = effectiveKind === 'barcode' ? await service.catalog.product(value.trim(), options) : await service.catalog.search(value, options)
       service.assertCurrent()
-      if (alive.current && token === epoch.current) { setResult({ ...found, query: value, mode: kind }); if (found.product) setSelected(found.product) }
+      if (alive.current && token === epoch.current) { setResult({ ...found, query: value, mode: effectiveKind }); if (found.product) setSelected(found.product) }
     } catch (failure) { if (alive.current && token === epoch.current && failure.name !== 'AbortError') setError(failure) }
     finally { if (alive.current && token === epoch.current) setLoading(false) }
   }
@@ -122,18 +132,22 @@ export default function FoodCatalog({
     const trimmed = raw.trim()
     if (skipNextExternalRef.current !== null && skipNextExternalRef.current === trimmed) {
       skipNextExternalRef.current = null
+      lastExternalRef.current = raw
       return undefined
     }
     skipNextExternalRef.current = null
+    if (lastExternalRef.current === raw) return undefined
+    lastExternalRef.current = raw
+    if (!scanActive.current) scanEpoch.current++
     cancel()
     setResult(null); setSelected(null); setError(null); setActiveOption(-1); setOpen(false)
     if (trimmed.length < 2) { setQuery(raw); return undefined }
-    const kind = isBarcodeQuery(trimmed, provider) ? 'barcode' : 'text'
+    const kind = isBarcodeQuery(trimmed, providerRef.current) ? 'barcode' : 'text'
     setMode(kind)
     setQuery(raw)
     timer.current = setTimeout(() => run(kind === 'barcode' ? trimmed : raw, 1, kind), 250)
     return () => clearTimeout(timer.current)
-  }, [embedded, externalQuery, provider])
+  }, [embedded, externalQuery])
 
   useEffect(() => { if (!embedded && activeOption >= 0) document.getElementById(`${listId}-${activeOption}`)?.scrollIntoView?.({ block: 'nearest' }) }, [embedded, activeOption, listId])
 
@@ -211,6 +225,7 @@ export default function FoodCatalog({
       setQuery(value)
       if (embedded && onExternalQueryChange) {
         skipNextExternalRef.current = value
+        lastExternalRef.current = value
         onExternalQueryChange(value)
       }
       run(value, 1, 'barcode')
@@ -218,24 +233,24 @@ export default function FoodCatalog({
   }, [service, embedded, onExternalQueryChange])
 
   const scan = async () => {
-    if (scanActive.current || provider === 'ciqual') return
+    if (scanActive.current || providerRef.current === 'ciqual') return
     scanActive.current = true
-    cancel(); setError(null); const token = ++epoch.current
+    cancel(); setError(null); const myScan = ++scanEpoch.current
     try {
       if (embedded && !probedRef.current && service.catalog.localOnly && service.catalog.capabilities) {
-        probedRef.current = true
         const cap = await service.catalog.capabilities()
         service.assertCurrent()
-        if (alive.current && token === epoch.current) {
-          localRef.current = cap.textSearch === 'local'
-          setLocal(cap.textSearch === 'local')
-          setProvider(cap.provider ?? null)
-          if (cap.provider === 'ciqual') return
-        }
+        if (!alive.current || myScan !== scanEpoch.current) return
+        probedRef.current = true
+        localRef.current = cap.textSearch === 'local'
+        providerRef.current = cap.provider ?? null
+        setLocal(cap.textSearch === 'local')
+        setProvider(cap.provider ?? null)
+        if (cap.provider === 'ciqual') return
       }
-      if (MOBILE) { const code = await scanCode({ product: true }); service.assertCurrent(); if (alive.current && token === epoch.current && code) onFound(code) }
-      else { const decode = await productDecoder(); if (alive.current && token === epoch.current) setCamera(() => decode) }
-    } catch (failure) { if (alive.current && token === epoch.current) setError({ code: failure?.message === 'permission-denied' ? 'camera-permission-denied' : 'camera-unavailable' }) }
+      if (MOBILE) { const code = await scanCode({ product: true }); service.assertCurrent(); if (alive.current && myScan === scanEpoch.current && code) onFound(code) }
+      else { const decode = await productDecoder(); if (alive.current && myScan === scanEpoch.current) setCamera(() => decode) }
+    } catch (failure) { if (alive.current && myScan === scanEpoch.current) setError({ code: failure?.message === 'permission-denied' ? 'camera-permission-denied' : 'camera-unavailable' }) }
     finally { scanActive.current = false }
   }
 
@@ -313,7 +328,7 @@ export default function FoodCatalog({
             </div>
             {product.brand && <span>{product.brand}</span>}
             <span>{fmt(product.food?.nutrients.kcal)} kcal{product.reference ? ` / ${fmt(product.reference.amount)} ${product.reference.unit}` : ''}</span>
-            <span>{['protein', 'carbs', 'fat'].map(k => `${t(labels[k])}: ${fmt(product.food?.nutrients[k])} g`).join(' · ')}</span>
+            <span>{(product.food?.nutrients?.sugar != null ? ['protein', 'carbs', 'sugar', 'fat'] : ['protein', 'carbs', 'fat']).map(k => `${t(labels[k])}: ${fmt(product.food?.nutrients[k])} g`).join(' · ')}</span>
             {!product.food && !(local && !service.catalog.localOnly) && <span className="muted small">{t('No reliable nutrition reference is available. This product cannot be added.')}</span>}
             {product.food?.source?.kind === 'open-food-facts' && <span className="muted small">{t('Source: Open Food Facts contributors')} · ODbL / DbCL</span>}
           </button>
@@ -361,7 +376,7 @@ export default function FoodCatalog({
           {...(local && mode === 'text' ? { id: `${listId}-${index}`, role: 'option', tabIndex: -1, 'aria-selected': activeOption === index,
             onPointerDown: e => e.preventDefault() } : {})} disabled={loading} onClick={() => choose(product)}>
           <strong>{product.name}</strong><span>{product.brand}</span><span>{fmt(product.food?.nutrients.kcal)} kcal{product.reference ? ` / ${fmt(product.reference.amount)} ${product.reference.unit}` : ''}</span>
-          <span>{['protein', 'carbs', 'fat'].map(k => `${t(labels[k])}: ${fmt(product.food?.nutrients[k])} g`).join(' · ')}</span>
+          <span>{(product.food?.nutrients?.sugar != null ? ['protein', 'carbs', 'sugar', 'fat'] : ['protein', 'carbs', 'fat']).map(k => `${t(labels[k])}: ${fmt(product.food?.nutrients[k])} g`).join(' · ')}</span>
           {!product.food && <span className="muted small">{t('No reliable nutrition reference is available. This product cannot be added.')}</span>}
           {product.food?.source?.kind === 'open-food-facts' && <span className="muted small">{t('Source: Open Food Facts contributors')} · ODbL / DbCL</span>}
         </button>

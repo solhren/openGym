@@ -226,11 +226,15 @@ test('quick add supports Add & continue, Save, validation, and direct re-editing
   await type('Name', 'Restaurant steak', quickForm())
   await type('Calories', '450', quickForm())
   await type('Protein', '42', quickForm())
+  await type('Carbohydrates', '15', quickForm())
+  await type('Sugar', '4,5', quickForm())
   await type('Fiber', '3', quickForm())
   await click('Save', quickForm())
 
   await wait(() => !host.querySelector('.nutrition-picker') && host.textContent.includes('Restaurant steak'))
   expect(host.textContent).toContain('Espressocookie')
+  expect(host.querySelector('.nutrition-meal-totals').textContent).toContain('Sugar')
+  expect(host.querySelector('.nutrition-meal-totals').textContent).toContain('4.5 g')
 
   // Clicking Edit on a Quick Add entry opens QuickAddEditor pre-filled instead of EntryEditor
   await act(async () => host.querySelector('[aria-label="Edit Restaurant steak"]').click())
@@ -239,6 +243,7 @@ test('quick add supports Add & continue, Save, validation, and direct re-editing
   expect(field('Name', editForm).value).toBe('Restaurant steak')
   expect(field('Calories', editForm).value).toBe('450')
   expect(field('Protein', editForm).value).toBe('42')
+  expect(field('Sugar', editForm).value).toBe('4.5')
   expect(field('Fiber', editForm).value).toBe('3')
 
   await type('Calories', '520', editForm)
@@ -340,4 +345,40 @@ test('isTrainingDay and launchAction ("add" and "scan") integrate cleanly with J
   await wait(() => host.querySelector('.nutrition-picker') && host.querySelector('[role="alert"]'))
   expect(onClearLaunchAction).toHaveBeenCalledTimes(2)
   expect(host.textContent).toContain('Type the code instead')
+})
+
+test('switching Unit to a portion automatically sets Quantity to 1 and restores reference amount when returning to g/ml', async () => {
+  await ui.save('customFoods', food({
+    portions: [
+      { id: 'scoop', label: 'Scoop', amount: 40, unit: 'g' },
+      { id: 'cup', label: 'Cup', amount: 80, unit: 'g' },
+    ],
+  }))
+  await mountJournal()
+  await click('Add food')
+  await wait(() => host.querySelector('.nutrition-result'))
+  await act(async () => host.querySelector('.nutrition-result').click())
+
+  expect(field('Quantity').value).toBe('100')
+  expect(field('Unit').value).toBe('g')
+
+  await type('Unit', 'portion:scoop')
+  expect(field('Unit').value).toBe('portion:scoop')
+  expect(field('Quantity').value).toBe('1')
+  expect(host.querySelector('.nutrition-values').textContent).toContain('152')
+
+  await type('Quantity', '2')
+  await type('Unit', 'portion:cup')
+  expect(field('Quantity').value).toBe('2')
+
+  await type('Quantity', '1')
+  await type('Unit', 'g')
+  expect(field('Quantity').value).toBe('100')
+
+  await type('Quantity', '80')
+  await type('Unit', 'portion:scoop')
+  expect(field('Quantity').value).toBe('1')
+  await type('Quantity', '3')
+  await type('Unit', 'g')
+  expect(field('Quantity').value).toBe('3')
 })

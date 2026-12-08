@@ -45,16 +45,30 @@ export function NutrientFields({ values, setValues }) {
     <div className="nutrition-grid">{NUTRIENTS.map(k => <Decimal key={k} label={labels[k]} value={values[k] ?? ''} onChange={v => setValues({ ...values, [k]: v })} />)}</div></>
 }
 export function NutrientValues({ values }) {
-  return <dl className="nutrition-values">{['kcal', 'protein', 'carbs', 'fat'].map(k => <div key={k}><dt>{t(labels[k])}</dt><dd>{fmt(values[k])} {k === 'kcal' ? 'kcal' : 'g'}</dd></div>)}</dl>
+  const extra = ['sugar', 'fiber', 'saturatedFat', 'sodium'].filter(k => values?.[k] != null)
+  return <dl className="nutrition-values">{['kcal', 'protein', 'carbs', 'fat', ...extra].map(k => <div key={k}><dt>{t(labels[k])}</dt><dd>{fmt(values[k])} {k === 'kcal' ? 'kcal' : 'g'}</dd></div>)}</dl>
 }
+const isPortionOption = value => typeof value === 'string' && (value.startsWith('portion:') || value === 'serving')
 export function QuantityFields({ snapshot, amount, setAmount, option, setOption }) {
   const options = quantityOptions(snapshot).map(value => ({ value,
     label: value.startsWith('portion:') ? snapshot.portions.find(p => `portion:${p.id}` === value)?.label : value === 'serving' ? t('Servings') : value }))
   // Removing a default portion or changing compatible units must not let a select
   // visually show its first valid option while the draft still has an invalid one.
   if (!options.some(item => item.value === option)) options.unshift({ value: option, label: t('Choose a compatible unit'), disabled: true })
+  const handleOptionChange = nextOption => {
+    setOption(nextOption)
+    if (!isPortionOption(option) && isPortionOption(nextOption)) {
+      setAmount('1')
+    } else if (
+      isPortionOption(option) &&
+      (nextOption === 'g' || nextOption === 'ml') &&
+      Number(String(amount ?? '').trim().replace(',', '.')) === 1
+    ) {
+      setAmount(String(snapshot?.reference?.amount ?? 100))
+    }
+  }
   return <div className="nutrition-grid"><Decimal label="Quantity" value={amount} onChange={setAmount} required />
-    <Select label="Unit" value={option} onChange={setOption} options={options} /></div>
+    <Select label="Unit" value={option} onChange={handleOptionChange} options={options} /></div>
 }
 export const quantityText = (snapshot, q) => `${fmt(q.amount)} ${q.unit === 'portion' ? snapshot.portions.find(p => p.id === q.portionId)?.label : q.unit === 'serving' ? t('Servings') : q.unit}`
 export const formQuantity = q => ({ amount: String(q.amount), option: q.unit === 'portion' ? `portion:${q.portionId}` : q.unit })

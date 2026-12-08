@@ -9,7 +9,7 @@ import { DEFAULT_WATER_TARGET_ML } from '../../lib/nutrition/meal-helpers.js'
 import { Editor, Field, Decimal, Select, NutrientFields, QuantityFields, NutrientValues, FoodSource, formQuantity, labels } from './common.jsx'
 import './Bilan.css'
 
-const TRAINING_OVERRIDE_KEYS = ['kcal', 'protein', 'carbs', 'fat', 'fiber']
+const TRAINING_OVERRIDE_KEYS = ['kcal', 'protein', 'carbs', 'sugar', 'fat', 'fiber']
 const blankValues = values => Object.fromEntries(NUTRIENTS.map(k => [k, values?.[k] == null ? '' : String(values[k])]))
 const numericValues = values => Object.fromEntries(NUTRIENTS.map(k => [k, nutritionNumber(values[k], true)]))
 export function FoodEditor({ source, service, status, close }) {
@@ -19,8 +19,9 @@ export function FoodEditor({ source, service, status, close }) {
   const [values, setValues] = useState(() => blankValues(source?.nutrients)), [portions, setPortions] = useState(() => (source?.portions ?? []).map(p => ({ ...p, amount: String(p.amount) })))
   const [useDefault, setUseDefault] = useState(!!source?.defaultQuantity)
   const [defaultAmount, setDefaultAmount] = useState(String(source?.defaultQuantity?.amount ?? 100)), [defaultOption, setDefaultOption] = useState(source?.defaultQuantity ? formQuantity(source.defaultQuantity).option : unit)
-  let draftDensity = null
+  let draftDensity = null, draftRefAmount = 100
   try { draftDensity = nutritionNumber(density, true) } catch { /* incomplete draft: no cross-unit conversion offered */ }
+  try { draftRefAmount = nutritionNumber(amount) } catch { /* fallback to 100 when reference amount is incomplete */ }
   const save = () => service.save('customFoods', { ...(source ?? {}), schemaVersion: 1, kind: 'food', id, name: name.trim(), brand: brand.trim(),
     reference: { ...(source?.reference ?? {}), amount: nutritionNumber(amount), unit }, nutrients: { ...(source?.nutrients ?? {}), ...numericValues(values) },
     densityGPerMl: nutritionNumber(density, true), portions: portions.map(p => ({ ...p, label: p.label.trim(), amount: nutritionNumber(p.amount) })),
@@ -39,13 +40,13 @@ export function FoodEditor({ source, service, status, close }) {
       <Button type="button" onClick={() => setPortions(rows => rows.filter((_, index) => index !== i))}>{t('Remove portion')}</Button>
     </div>)}<Button type="button" onClick={() => setPortions(rows => [...rows, { id: newNutritionId(), label: '', amount: '100', unit }])}>{t('Add portion')}</Button>
     <label className="nutrition-check"><input type="checkbox" checked={useDefault} onChange={e => setUseDefault(e.target.checked)} />{t('Default logging quantity')}</label>
-    {useDefault && <QuantityFields snapshot={{ kind: 'food', reference: { unit }, portions, densityGPerMl: draftDensity }} amount={defaultAmount} setAmount={setDefaultAmount} option={defaultOption} setOption={setDefaultOption} />}
+    {useDefault && <QuantityFields snapshot={{ kind: 'food', reference: { unit, amount: draftRefAmount }, portions, densityGPerMl: draftDensity }} amount={defaultAmount} setAmount={setDefaultAmount} option={defaultOption} setOption={setDefaultOption} />}
   </Editor>
 }
 
 function Ingredient({ item, setItem, remove }) {
   return <div className="nutrition-ingredient"><h3>{item.value.food.name}</h3><FoodSource food={item.value.food} />
-    <QuantityFields snapshot={item.value.food} amount={item.amount} option={item.option} setAmount={amount => setItem({ ...item, amount })} setOption={option => setItem({ ...item, option })} />
+    <QuantityFields snapshot={item.value.food} amount={item.amount} option={item.option} setAmount={amount => setItem(prev => ({ ...prev, amount }))} setOption={option => setItem(prev => ({ ...prev, option }))} />
     <Button type="button" onClick={remove} aria-label={t('Remove {0}', item.value.food.name)}>{t('Remove ingredient')}</Button></div>
 }
 export function RecipeEditor({ source, foods, service, status, close }) {
@@ -59,7 +60,7 @@ export function RecipeEditor({ source, foods, service, status, close }) {
   try { const recipe = record(); totals = recipeNutrients(recipe).totals; perServing = nutrientsForQuantity(createRecipeSnapshot(recipe), { amount: 1, unit: 'serving' }) } catch { /* incomplete drafts are not valid recipe calculations */ }
   return <Editor title={source ? 'Edit recipe' : 'Create recipe'} close={close} onSave={() => service.save('recipes', record(), source ?? null)} busy={status.busy}>
     <Field label="Name"><TextField value={name} onChange={e => setName(e.target.value)} required maxLength={200} /></Field>
-    {items.map((item, i) => <Ingredient key={item.value.id} item={item} setItem={value => setItems(rows => rows.map((row, n) => n === i ? value : row))} remove={() => setItems(rows => rows.filter((_, n) => n !== i))} />)}
+    {items.map((item, i) => <Ingredient key={item.value.id} item={item} setItem={updater => setItems(rows => rows.map((row, n) => n === i ? (typeof updater === 'function' ? updater(row) : updater) : row))} remove={() => setItems(rows => rows.filter((_, n) => n !== i))} />)}
     {foods.length ? <><Select label="Ingredient" value={selected} onChange={setSelected} options={foods.map(f => ({ value: f.id, label: f.name }))} />
       <Button type="button" onClick={() => { const food = foods.find(f => f.id === selected); if (food) setItems(rows => [...rows, { value: { id: newNutritionId(), food }, ...formQuantity(food.defaultQuantity ?? { amount: food.reference.amount, unit: food.reference.unit }) }]) }}>{t('Add ingredient')}</Button></> : <p>{t('Create a personal food first.')}</p>}
     <Decimal label="Servings" value={servings} onChange={setServings} required /><p className="muted small">{t('Cooked weight and volume are measured yields, not raw ingredient totals.')}</p>
@@ -73,7 +74,7 @@ export function GoalEditor({ source, date, service, status, close, initialTarget
   const [mode, setMode] = useState(source?.mode ?? 'custom'), [values, setValues] = useState(() => blankValues(source?.targets ?? initialTargets))
   const [waterTargetMl, setWaterTargetMl] = useState(() => source ? (source.waterTargetMl == null ? '' : String(source.waterTargetMl)) : String(DEFAULT_WATER_TARGET_ML))
   const [trainingValues, setTrainingValues] = useState(() => blankValues(source?.trainingTargets))
-  const extraTrainingKeys = ['sugar', 'saturatedFat', 'sodium'].filter(k => source?.trainingTargets?.[k] != null)
+  const extraTrainingKeys = ['saturatedFat', 'sodium'].filter(k => source?.trainingTargets?.[k] != null)
   const visibleTrainingKeys = [...TRAINING_OVERRIDE_KEYS, ...extraTrainingKeys]
   const onSave = () => {
     const parsedTraining = numericValues(trainingValues)

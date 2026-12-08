@@ -169,6 +169,9 @@
 .nutrition-day-badge { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:600; background:var(--surface-2); color:var(--label-2); border:1px solid var(--sep); }
 .nutrition-day-badge.is-training { background:var(--acc-soft); color:var(--acc); border-color:color-mix(in srgb,var(--acc) 35%,var(--sep)); }
 .nutrition-indicators.has-fiber { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.nutrition-submacros { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.nutrition-submacro-chip { display:inline-flex; align-items:baseline; gap:6px; padding:5px 10px; border-radius:999px; background:var(--surface-2); border:1px solid var(--sep); font-size:12px; font-variant-numeric:tabular-nums; }
+.nutrition-submacro-chip > span { color:var(--label-2); }
 @media (max-width:600px) { .nutrition-indicators.has-fiber { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 
 .nutrition .nutrition-hydration { padding:14px; margin-block:0 16px; }
