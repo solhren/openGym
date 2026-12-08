@@ -382,3 +382,43 @@ test('switching Unit to a portion automatically sets Quantity to 1 and restores 
   await type('Unit', 'g')
   expect(field('Quantity').value).toBe('3')
 })
+
+test('meal totals show known subtotal with discreet partial badge instead of Unknown g when one entry omits fiber or protein', async () => {
+  await ui.batch([
+    {
+      collection: 'foodEntries',
+      id: 'm1',
+      base: null,
+      value: entry({
+        id: 'm1',
+        d: '2026-10-10',
+        meal: 'lunch',
+        snapshot: food({ id: 'f1', nutrients: { kcal: 300, protein: 25, carbs: 35, fat: 8, fiber: 7, sugar: 3, saturatedFat: null, sodium: null } }),
+        quantity: { amount: 100, unit: 'g' },
+      }),
+    },
+    {
+      collection: 'foodEntries',
+      id: 'm2',
+      base: null,
+      value: entry({
+        id: 'm2',
+        d: '2026-10-10',
+        meal: 'lunch',
+        snapshot: food({ id: 'f2', nutrients: { kcal: 200, protein: null, carbs: 20, fat: 5, fiber: null, sugar: null, saturatedFat: null, sodium: null } }),
+        quantity: { amount: 100, unit: 'g' },
+      }),
+    },
+  ])
+
+  await mountJournal({ date: '2026-10-10' })
+  const lunch = host.querySelector('[aria-label="Lunch"]')
+  expect(lunch).toBeTruthy()
+  expect(lunch.textContent).not.toContain('Unknown g')
+
+  const mealTotals = lunch.querySelector('.nutrition-meal-totals')
+  expect(mealTotals.textContent).toContain('25 g')
+  expect(mealTotals.textContent).toContain('7 g')
+  expect(mealTotals.textContent).toContain('3 g')
+  expect(mealTotals.querySelectorAll('.nutrition-partial-badge[data-partial-missing="1"]')).toHaveLength(3)
+})

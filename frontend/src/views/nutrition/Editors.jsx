@@ -56,8 +56,8 @@ export function RecipeEditor({ source, foods, service, status, close }) {
   const record = () => ({ ...(source ?? {}), schemaVersion: 1, id, name: name.trim(),
     ingredients: items.map(({ value, amount, option }) => ({ ...value, quantity: editedQuantity(value.quantity, amount, option) })),
     yield: { ...(source?.yield ?? {}), servings: nutritionNumber(servings), grams: nutritionNumber(grams, true), ml: nutritionNumber(ml, true) } })
-  let totals = null, perServing = null
-  try { const recipe = record(); totals = recipeNutrients(recipe).totals; perServing = nutrientsForQuantity(createRecipeSnapshot(recipe), { amount: 1, unit: 'serving' }) } catch { /* incomplete drafts are not valid recipe calculations */ }
+  let recipeSum = null, totals = null, perServing = null
+  try { const recipe = record(); recipeSum = recipeNutrients(recipe); totals = recipeSum.totals; perServing = nutrientsForQuantity(createRecipeSnapshot(recipe), { amount: 1, unit: 'serving' }) } catch { /* incomplete drafts are not valid recipe calculations */ }
   return <Editor title={source ? 'Edit recipe' : 'Create recipe'} close={close} onSave={() => service.save('recipes', record(), source ?? null)} busy={status.busy}>
     <Field label="Name"><TextField value={name} onChange={e => setName(e.target.value)} required maxLength={200} /></Field>
     {items.map((item, i) => <Ingredient key={item.value.id} item={item} setItem={updater => setItems(rows => rows.map((row, n) => n === i ? (typeof updater === 'function' ? updater(row) : updater) : row))} remove={() => setItems(rows => rows.filter((_, n) => n !== i))} />)}
@@ -65,7 +65,7 @@ export function RecipeEditor({ source, foods, service, status, close }) {
       <Button type="button" onClick={() => { const food = foods.find(f => f.id === selected); if (food) setItems(rows => [...rows, { value: { id: newNutritionId(), food }, ...formQuantity(food.defaultQuantity ?? { amount: food.reference.amount, unit: food.reference.unit }) }]) }}>{t('Add ingredient')}</Button></> : <p>{t('Create a personal food first.')}</p>}
     <Decimal label="Servings" value={servings} onChange={setServings} required /><p className="muted small">{t('Cooked weight and volume are measured yields, not raw ingredient totals.')}</p>
     <div className="nutrition-grid"><Decimal label="Cooked weight (g, optional)" value={grams} onChange={setGrams} /><Decimal label="Cooked volume (ml, optional)" value={ml} onChange={setMl} /></div>
-    {totals && <><h3>{t('Recipe total')}</h3><NutrientValues values={totals} /><h3>{t('Per serving')}</h3><NutrientValues values={perServing} /></>}
+    {recipeSum && <><h3>{t('Recipe total')}</h3><NutrientValues values={totals} summary={recipeSum} /><h3>{t('Per serving')}</h3><NutrientValues values={perServing} /></>}
   </Editor>
 }
 

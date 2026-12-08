@@ -7,6 +7,7 @@ import { IntakeIndicators } from './Journal.jsx'
 import { daySummary } from '../../lib/nutrition/ui-service.js'
 import { entry, food } from '../../lib/nutrition/fixtures.test-util.js'
 import { setLang, t } from '../../lib/i18n.js'
+import { useUI } from '../../store/useUI.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const day = '2026-10-10', nutrients = ['kcal', 'protein', 'carbs', 'fat']
@@ -141,4 +142,42 @@ test('sugar chip shows in summary without a sugar goal and promotes to goal card
   const sugarCard = host.querySelector('.nutrition-indicator-sugar')
   expect(sugarCard).toBeTruthy()
   expect(sugarCard.textContent).toContain('39.5 remaining')
+})
+
+test('partial unknown nutrients display known subtotals and a discreet badge without Unknown g or noisy paragraph', async () => {
+  const known = entry({ id: 'known-1', snapshot: food({ id: 'f-known', nutrients: { kcal: 200, protein: 20, carbs: 30, fat: 5, fiber: 6, sugar: 4, saturatedFat: 1, sodium: 0.2 } }), quantity: { amount: 100, unit: 'g' } })
+  const partial = entry({ id: 'partial-1', snapshot: food({ id: 'f-partial', nutrients: { kcal: 150, protein: null, carbs: 20, fat: 3, fiber: null, sugar: null, saturatedFat: null, sodium: null } }), quantity: { amount: 100, unit: 'g' } })
+
+  // 1) With protein & fiber targets: show known subtotals (20 g, 6 g), progress, remaining, and amber pastille
+  await show([goal({ kcal: 2000, protein: 140, carbs: 200, fat: 65, fiber: 30 })], [known, partial])
+  expect(host.textContent).not.toContain('Unknown g')
+  const proteinCard = host.querySelector('.nutrition-indicator-protein')
+  expect(proteinCard.textContent).toContain('20 g')
+  expect(proteinCard.textContent).toContain('120 remaining')
+  expect(proteinCard.querySelector('progress').value).toBe(20)
+  expect(proteinCard.querySelectorAll('p')).toHaveLength(2)
+  const proteinBadge = proteinCard.querySelector('.nutrition-partial-badge[data-partial-missing="1"]')
+  expect(proteinBadge).toBeTruthy()
+  expect(proteinBadge.textContent).toBe('')
+  expect(proteinBadge.getAttribute('title')).toContain('1 entries have unknown values')
+  expect(proteinBadge.getAttribute('title')).toContain('20')
+
+  const fiberBadge = host.querySelector('.nutrition-indicator-fiber .nutrition-partial-badge[data-partial-missing="1"]')
+  expect(fiberBadge).toBeTruthy()
+  expect(host.querySelector('.nutrition-indicator-fiber').textContent).toContain('6 g')
+  expect(host.querySelector('.nutrition-indicator-fiber').textContent).toContain('24 remaining')
+
+  // Sugar untargeted submacro chip also displays known subtotal + pastille
+  const sugarChip = host.querySelector('[data-submacro="sugar"]')
+  expect(sugarChip.textContent).toContain('4 g')
+  expect(sugarChip.querySelector('.nutrition-partial-badge[data-partial-missing="1"]')).toBeTruthy()
+
+  // Tapping the pastille triggers localized toast
+  await setLang('fr', false)
+  await show([goal({ kcal: 2000, protein: 140, carbs: 200, fat: 65 })], [known, partial])
+  expect(host.textContent).not.toContain('Inconnu g')
+  const frProteinBadge = host.querySelector('.nutrition-indicator-protein .nutrition-partial-badge')
+  await act(async () => { frProteinBadge.click() })
+  expect(useUI.getState().toastMsg).toContain('1 entrées ont des valeurs inconnues')
+  expect(useUI.getState().toastMsg).toContain('20')
 })

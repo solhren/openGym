@@ -207,6 +207,8 @@ describe('Bilan visual analytics dashboard', () => {
     expect(host.querySelector('[data-macro-row="protein"]').textContent).toContain('135 / 170 g')
     expect(host.querySelector('[data-macro-row="carbs"]').textContent).toContain('190 / 260 g')
     expect(host.querySelector('[data-macro-row="sugar"]').textContent).toContain('36 / 40 max g')
+    expect(host.querySelector('[data-macro-row="sugar"] .nutrition-partial-badge[data-partial-missing="1"]')).toBeTruthy()
+    expect(host.querySelector('[data-macro-row="protein"] .nutrition-partial-badge')).toBeNull()
     expect(host.querySelector('[data-hydration-gauge="true"]').textContent).toContain('1,750 / 3,000 ml')
 
     await click('Goals')
@@ -234,6 +236,8 @@ describe('Bilan visual analytics dashboard', () => {
     const qualitySec = host.querySelector('[data-bilan-section="quality"]')
     expect(qualitySec.querySelector('[data-quality-key="fiber"]')).toBeTruthy()
     expect(qualitySec.querySelector('[data-quality-key="sugar"]').textContent).toContain('36 / 40 g max')
+    expect(qualitySec.querySelector('[data-quality-key="sugar"] .nutrition-partial-badge[data-partial-missing="1"]')).toBeTruthy()
+    expect(qualitySec.querySelector('[data-quality-key="fiber"] .nutrition-partial-badge')).toBeNull()
     expect(qualitySec.querySelector('[data-quality-key="saturatedFat"]')).toBeTruthy()
     expect(qualitySec.querySelector('[data-quality-key="sodium"]')).toBeTruthy()
 

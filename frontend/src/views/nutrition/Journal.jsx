@@ -13,7 +13,7 @@ import {
   rankMealCandidates,
 } from '../../lib/nutrition/meal-helpers.js'
 import { daySummary, newNutritionId, nutritionNumber, editedQuantity } from '../../lib/nutrition/ui-service.js'
-import { Editor, Field, Select, QuantityFields, NutrientValues, formQuantity, quantityValue, fmt, meals, labels, quantityText, DeleteAction, useRead, ErrorNotice, GoalStatus, FoodSource } from './common.jsx'
+import { Editor, Field, Select, QuantityFields, NutrientValues, PartialBadge, resolveNutrientDisplay, formQuantity, quantityValue, fmt, meals, labels, quantityText, DeleteAction, useRead, ErrorNotice, GoalStatus, FoodSource } from './common.jsx'
 import { shiftDay } from './History.jsx'
 import FoodCatalog from './FoodCatalog.jsx'
 
@@ -36,25 +36,22 @@ export function IntakeIndicators({ summary }) {
       </div>
     )}
     <div className={`nutrition-indicators${hasFiberTarget || hasSugarTarget ? ' has-fiber' : ''}`}>{indicatorKeys.map(k => {
-      const value = summary.totals[k], target = activeTargets?.[k], remaining = summary.remaining[k]
-      return <div key={k} className={`nutrition-indicator nutrition-indicator-${k}`}><div className="nutrition-metric-label"><h2>{t(labels[k])}</h2>{k === 'kcal' && <Icon name="flame" />}</div><strong>{fmt(value)} <small>{k === 'kcal' ? 'kcal' : 'g'}</small></strong>
+      const { value, partial, missingCount } = resolveNutrientDisplay(summary, k)
+      const target = activeTargets?.[k]
+      const remaining = summary.remaining[k] ?? (partial && target != null && value != null ? target - value : null)
+      return <div key={k} className={`nutrition-indicator nutrition-indicator-${k}`}><div className="nutrition-metric-label"><h2>{t(labels[k])}</h2>{k === 'kcal' && <Icon name="flame" />}</div><strong>{fmt(value)}{value != null && <> <small>{k === 'kcal' ? 'kcal' : 'g'}</small></>}{partial && <PartialBadge missing={missingCount} known={value} />}</strong>
         <GoalStatus target={target} remaining={remaining} overlapping={summary.overlapping}>
           {target > 0 && value != null && <progress max={target} value={Math.min(target, value)} aria-label={t(labels[k])} />}
         </GoalStatus>
-        {summary.missing[k] > 0 && <p className="muted small">{t('{0} entries have unknown values; known subtotal: {1}', summary.missing[k], fmt(summary.knownTotals[k]))}</p>}
       </div>
     })}</div>
     {subMacroKeys.length > 0 && (
       <div className="nutrition-submacros">
         {subMacroKeys.map(k => {
-          const val = summary.totals[k] != null
-            ? summary.totals[k]
-            : (summary.count > 0 && summary.missing[k] < summary.count
-              ? summary.knownTotals[k]
-              : (summary.count === 0 ? 0 : null))
+          const { value: val, partial, missingCount } = resolveNutrientDisplay(summary, k)
           return <span key={k} className="nutrition-submacro-chip" data-submacro={k}>
             <span>{t(labels[k])}</span>
-            <strong>{fmt(val)}{val != null ? ' g' : ''}</strong>
+            <strong>{fmt(val)}{val != null ? ' g' : ''}{partial && <PartialBadge missing={missingCount} known={val} />}</strong>
           </span>
         })}
       </div>
@@ -660,15 +657,7 @@ export default function Journal({
     <div className="nutrition-meals">{MEALS.map(meal => {
       const entries = nonWaterTodayEntries.filter(e => e.meal === meal)
       const mealSum = sumFoodEntries(entries)
-      const totals = mealSum.totals
-      const displayTotals = {
-        ...totals,
-        ...Object.fromEntries(
-          ['sugar', 'fiber']
-            .filter(k => totals[k] == null && entries.length > 0 && mealSum.missing[k] < entries.length)
-            .map(k => [k, mealSum.knownTotals[k]])
-        ),
-      }
+      const kcalInfo = resolveNutrientDisplay(mealSum, 'kcal')
       const yesterdayMealEntries = yesterdayEntries.filter(e => e.meal === meal)
       const hasMenuActions = yesterdayMealEntries.length > 0 || entries.length > 0
       const isDuplicating = duplicateState?.sourceMeal === meal
@@ -677,7 +666,7 @@ export default function Journal({
         <div className="nutrition-meal-heading">
           <div>
             <h2>{t(meals[meal])}</h2>
-            <p className="muted small">{entries.length ? `${fmt(totals.kcal)} kcal · ${t('{0} entries', entries.length)}` : t('No food logged in this meal')}</p>
+            <p className="muted small">{entries.length ? <>{fmt(kcalInfo.value)}{kcalInfo.value != null ? ' kcal' : ''}{kcalInfo.partial && <PartialBadge missing={kcalInfo.missingCount} known={kcalInfo.value} />} · {t('{0} entries', entries.length)}</> : t('No food logged in this meal')}</p>
           </div>
           <div className="nutrition-meal-actions">
             {hasMenuActions && (
@@ -775,7 +764,7 @@ export default function Journal({
               <DeleteAction compact name={e.snapshot.name} busy={status.busy} remove={() => service.remove('foodEntries', e)} /></div>
             <div className="nutrition-entry-footer"><details className="nutrition-entry-details"><summary>{t('Details')}</summary><NutrientValues values={values} /></details><div className="nutrition-entry-source"><FoodSource food={e.snapshot} /></div></div>
           </li>
-        })}</ul><div className="nutrition-meal-totals"><NutrientValues values={displayTotals} /></div></>}
+        })}</ul><div className="nutrition-meal-totals"><NutrientValues values={mealSum.totals} summary={mealSum} /></div></>}
       </section>
     })}</div>
   </>

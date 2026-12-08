@@ -127,16 +127,21 @@ export async function readHomeNutritionSummary({
     const goals = library.domains.flatMap(domain => domain.records.nutritionGoals ?? [])
     const { goal, overlapping } = goalForDay(goals, date)
     const resolvedTargets = resolveTargets(goal, !!isTrainingDay)
-    const remaining = resolvedTargets ? remainingNutrients(sum.totals, resolvedTargets) : null
+    const knownOrStrict = k => sum.totals[k] ?? (foodEntries.length > 0 && sum.missing[k] < foodEntries.length ? sum.knownTotals[k] : null)
+    const consumedKcal = knownOrStrict('kcal')
+    const consumedProtein = knownOrStrict('protein')
+    const remaining = resolvedTargets
+      ? remainingNutrients({ ...sum.totals, kcal: consumedKcal, protein: consumedProtein }, resolvedTargets)
+      : null
     return {
       hasData: true,
       hasGoal: !!goal && !overlapping,
       overlapping,
       goalMode: goal?.mode ?? null,
-      consumedKcal: sum.totals.kcal,
+      consumedKcal,
       targetKcal: resolvedTargets?.kcal ?? null,
       remainingKcal: remaining?.kcal ?? null,
-      consumedProtein: sum.totals.protein,
+      consumedProtein,
       targetProtein: resolvedTargets?.protein ?? null,
       remainingProtein: remaining?.protein ?? null,
       entryCount: foodEntries.length,

@@ -10,7 +10,7 @@ import { estimateDynamicTdee } from '../../lib/nutrition/tdee.js'
 import { daySummary, historyDays, readNutritionView } from '../../lib/nutrition/ui-service.js'
 import { DEFAULT_WATER_TARGET_ML } from '../../lib/nutrition/meal-helpers.js'
 import { shiftDay } from './History.jsx'
-import { ErrorNotice, fmt, labels, meals, useRead } from './common.jsx'
+import { ErrorNotice, PartialBadge, fmt, labels, meals, resolveNutrientDisplay, useRead } from './common.jsx'
 import {
   NUTRITION_COLORS,
   CalorieRing,
@@ -41,9 +41,7 @@ const TREND_METRICS = [
 
 function knownNutrientValue(summary, key) {
   if (!summary || summary.count === 0) return null
-  if (summary.totals?.[key] != null) return summary.totals[key]
-  if ((summary.missing?.[key] ?? summary.count) < summary.count) return summary.knownTotals?.[key] ?? null
-  return null
+  return resolveNutrientDisplay(summary, key).value
 }
 
 function computeTargetPercents(activeTargets) {
@@ -419,39 +417,22 @@ export default function Bilan({
   }
 
   const qualityItems = [
-    {
-      key: 'fiber',
-      label: t(labels.fiber),
-      kind: 'min',
-      value: todaySummary.count > 0 ? knownNutrientValue(todaySummary, 'fiber') : 0,
-      target: todaySummary.activeTargets?.fiber ?? null,
+    { key: 'fiber', label: t(labels.fiber), kind: 'min' },
+    { key: 'sugar', label: t(labels.sugar), kind: 'max' },
+    { key: 'saturatedFat', label: t(labels.saturatedFat), kind: 'max' },
+    { key: 'sodium', label: t(labels.sodium), kind: 'max' },
+  ].map(({ key, label, kind }) => {
+    const info = resolveNutrientDisplay(todaySummary, key)
+    return {
+      key,
+      label,
+      kind,
+      value: todaySummary.count > 0 ? info.value : 0,
+      target: todaySummary.activeTargets?.[key] ?? null,
       unit: 'g',
-    },
-    {
-      key: 'sugar',
-      label: t(labels.sugar),
-      kind: 'max',
-      value: todaySummary.count > 0 ? knownNutrientValue(todaySummary, 'sugar') : 0,
-      target: todaySummary.activeTargets?.sugar ?? null,
-      unit: 'g',
-    },
-    {
-      key: 'saturatedFat',
-      label: t(labels.saturatedFat),
-      kind: 'max',
-      value: todaySummary.count > 0 ? knownNutrientValue(todaySummary, 'saturatedFat') : 0,
-      target: todaySummary.activeTargets?.saturatedFat ?? null,
-      unit: 'g',
-    },
-    {
-      key: 'sodium',
-      label: t(labels.sodium),
-      kind: 'max',
-      value: todaySummary.count > 0 ? knownNutrientValue(todaySummary, 'sodium') : 0,
-      target: todaySummary.activeTargets?.sodium ?? null,
-      unit: 'g',
-    },
-  ]
+      badge: info.partial ? <PartialBadge missing={info.missingCount} known={info.value} /> : null,
+    }
+  })
 
   const recordedDaysCount = trendDays.filter(d => d.count > 0 || d.waterMl > 0).length
   const req = tdee.requirements
@@ -481,7 +462,7 @@ export default function Bilan({
         <div className="bilan-snapshot-grid">
           <div className="bilan-ring-col">
             <CalorieRing
-              consumed={todaySummary.totals.kcal ?? 0}
+              consumed={resolveNutrientDisplay(todaySummary, 'kcal').value ?? 0}
               target={todaySummary.activeTargets?.kcal}
               remaining={todaySummary.remaining?.kcal}
             />
@@ -498,7 +479,8 @@ export default function Bilan({
 
           <div className="bilan-macros-col">
             {SNAPSHOT_MACROS.map(k => {
-              const rawVal = knownNutrientValue(todaySummary, k)
+              const info = resolveNutrientDisplay(todaySummary, k)
+              const rawVal = todaySummary.count === 0 ? 0 : info.value
               const consumed = rawVal ?? 0
               const target = todaySummary.activeTargets?.[k] ?? null
               const hasTarget = target != null && target > 0
@@ -519,8 +501,9 @@ export default function Bilan({
                       {t(labels[k])}
                     </span>
                     <span className={`bilan-macro-val${isOver ? ' is-over' : ''}`}>
-                      <strong>{rawVal != null || todaySummary.count === 0 ? fmt(consumed) : fmt(null)}</strong>
-                      {target != null ? ` / ${fmt(target)}${isCeiling ? ` ${t('max')}` : ''}` : ''} g
+                      <strong>{fmt(rawVal)}</strong>
+                      {target != null ? ` / ${fmt(target)}${isCeiling ? ` ${t('max')}` : ''} g` : rawVal != null ? ' g' : ''}
+                      {info.partial && <PartialBadge missing={info.missingCount} known={info.value} />}
                     </span>
                   </div>
                   <div

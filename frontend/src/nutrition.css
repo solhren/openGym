@@ -172,6 +172,18 @@
 .nutrition-submacros { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
 .nutrition-submacro-chip { display:inline-flex; align-items:baseline; gap:6px; padding:5px 10px; border-radius:999px; background:var(--surface-2); border:1px solid var(--sep); font-size:12px; font-variant-numeric:tabular-nums; }
 .nutrition-submacro-chip > span { color:var(--label-2); }
+.nutrition-partial-badge {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--orange, #f59e0b);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--orange, #f59e0b) 22%, transparent);
+  vertical-align: middle;
+  margin-inline-start: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
 @media (max-width:600px) { .nutrition-indicators.has-fiber { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 
 .nutrition .nutrition-hydration { padding:14px; margin-block:0 16px; }

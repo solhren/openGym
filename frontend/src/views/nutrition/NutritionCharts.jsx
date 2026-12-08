@@ -1039,13 +1039,14 @@ export function QualityGaugeList({ items = [] }) {
               }}
             >
               <span style={{ fontWeight: 500 }}>{item.label ?? key}</span>
-              <span style={{ fontSize: 12, color: 'var(--label-2, rgba(235,235,245,0.6))' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', fontSize: 12, color: 'var(--label-2, rgba(235,235,245,0.6))' }}>
                 <strong style={{ color: state.status === 'exceeded' ? '#ef4444' : 'var(--label, #ffffff)', fontWeight: 600 }}>
                   {valText}
                 </strong>
                 {state.hasTarget
                   ? ` / ${fmtVal(state.target)} ${unit}${item.kind === 'max' ? ' max' : ''}`
-                  : ` ${unit} · sans cible`}
+                  : `${valText !== '—' ? ` ${unit}` : ''} · sans cible`}
+                {item.badge}
               </span>
             </div>
 

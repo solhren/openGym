@@ -4,6 +4,7 @@ import { dateLocale, t } from '../../lib/i18n.js'
 import { NUTRIENTS } from '../../lib/nutrition/contracts.js'
 import { quantityOptions, quantityValue } from '../../lib/nutrition/ui-service.js'
 import { canonicalJson } from '../../lib/nutrition/persistence-contract.js'
+import { useUI } from '../../store/useUI.js'
 
 export const labels = { kcal: 'Calories', protein: 'Protein', carbs: 'Carbohydrates', fat: 'Fat', fiber: 'Fiber', sugar: 'Sugar', saturatedFat: 'Saturated fat', sodium: 'Sodium' }
 export const meals = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks' }
@@ -44,9 +45,68 @@ export function NutrientFields({ values, setValues }) {
   return <><p className="muted small">{t('Empty nutrient values stay unknown. All nutrients except calories are in grams.')}</p>
     <div className="nutrition-grid">{NUTRIENTS.map(k => <Decimal key={k} label={labels[k]} value={values[k] ?? ''} onChange={v => setValues({ ...values, [k]: v })} />)}</div></>
 }
-export function NutrientValues({ values }) {
+export function resolveNutrientDisplay(summary, key) {
+  const count = summary?.count ?? 0
+  const missingCount = summary?.missing?.[key] ?? 0
+  const strict = summary?.totals?.[key]
+  if (strict != null) return { value: strict, partial: false, missingCount: 0 }
+  if (count > 0 && missingCount > 0 && missingCount < count) {
+    return { value: summary?.knownTotals?.[key] ?? 0, partial: true, missingCount }
+  }
+  return { value: count === 0 ? 0 : null, partial: false, missingCount }
+}
+export function PartialBadge({ missing, known }) {
+  if (!(missing > 0)) return null
+  const msg = t('{0} entries have unknown values; known subtotal: {1}', missing, fmt(known))
+  return (
+    <span
+      className="nutrition-partial-badge"
+      data-partial-missing={missing}
+      role="img"
+      title={msg}
+      aria-label={msg}
+      onClick={e => {
+        e.stopPropagation()
+        useUI.getState().toast(msg)
+      }}
+    />
+  )
+}
+export function NutrientValues({ values, summary = null }) {
+  if (summary) {
+    const extra = ['sugar', 'fiber', 'saturatedFat', 'sodium'].filter(k => resolveNutrientDisplay(summary, k).value != null)
+    return (
+      <dl className="nutrition-values">
+        {['kcal', 'protein', 'carbs', 'fat', ...extra].map(k => {
+          const { value, partial, missingCount } = resolveNutrientDisplay(summary, k)
+          return (
+            <div key={k}>
+              <dt>{t(labels[k])}</dt>
+              <dd>
+                {fmt(value)}
+                {value != null ? ` ${k === 'kcal' ? 'kcal' : 'g'}` : ''}
+                {partial && <PartialBadge missing={missingCount} known={value} />}
+              </dd>
+            </div>
+          )
+        })}
+      </dl>
+    )
+  }
   const extra = ['sugar', 'fiber', 'saturatedFat', 'sodium'].filter(k => values?.[k] != null)
-  return <dl className="nutrition-values">{['kcal', 'protein', 'carbs', 'fat', ...extra].map(k => <div key={k}><dt>{t(labels[k])}</dt><dd>{fmt(values[k])} {k === 'kcal' ? 'kcal' : 'g'}</dd></div>)}</dl>
+  return (
+    <dl className="nutrition-values">
+      {['kcal', 'protein', 'carbs', 'fat', ...extra].map(k => {
+        const value = values?.[k]
+        return (
+          <div key={k}>
+            <dt>{t(labels[k])}</dt>
+            <dd>{fmt(value)}{value != null ? ` ${k === 'kcal' ? 'kcal' : 'g'}` : ''}</dd>
+          </div>
+        )
+      })}
+    </dl>
+  )
 }
 const isPortionOption = value => typeof value === 'string' && (value.startsWith('portion:') || value === 'serving')
 export function QuantityFields({ snapshot, amount, setAmount, option, setOption }) {
