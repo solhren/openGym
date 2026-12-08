@@ -174,13 +174,24 @@ async function fetchGithubJson(url) {
  *
  * Returns `{ hasUpdate, latestVersion, apkUrl, hashUrl }` or throws `UpdateError`.
  */
+const CACHE_TTL_MS = 60 * 1000
 let cached = null
-export function resetUpdateCheck() { cached = null }
+let cachedAt = 0
+let installPluginP = null
+export function resetUpdateCheck() {
+  cached = null
+  cachedAt = 0
+  installPluginP = null
+}
 
 export async function checkForUpdate({ force = false } = {}) {
   if (!AUTOMATIC_UPDATES) return { hasUpdate: false, manualOnly: true, apkUrl: null, hashUrl: null }
-  if (force) cached = null
-  if (!cached) cached = fetchLatest().catch(e => { cached = null; throw e })
+  const now = Date.now()
+  if (force || (cached && now - cachedAt >= CACHE_TTL_MS)) cached = null
+  if (!cached) {
+    cachedAt = now
+    cached = fetchLatest().catch(e => { cached = null; cachedAt = 0; throw e })
+  }
   return cached
 }
 
@@ -254,7 +265,7 @@ export async function fetchChecksum(hashUrl) {
   if (MOBILE) {
     const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
     try {
-      await Filesystem.downloadFile({ url: hashUrl, path: HASH_CACHE_FILE, directory: Directory.Cache })
+      await Filesystem.downloadFile({ url: hashUrl, path: HASH_CACHE_FILE, directory: Directory.Cache, connectTimeout: 15000, readTimeout: 30000 })
       text = (await Filesystem.readFile({ path: HASH_CACHE_FILE, directory: Directory.Cache, encoding: Encoding.UTF8 })).data
     } catch (err) {
       try { await Filesystem.deleteFile({ path: HASH_CACHE_FILE, directory: Directory.Cache }) } catch { /* ignore */ }
@@ -283,9 +294,19 @@ export async function sha256(buffer) {
   return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-async function getInstallPlugin() {
-  const { registerPlugin } = await import('@capacitor/core')
-  return registerPlugin('Install')
+// Wrapped in a plain object and registered once: Capacitor's plugin Proxy intercepts `.then` as
+// an unimplemented native method call (`Install.then()`) whose internal promise never settles an
+// outer `await`, deadlocking forever if returned bare from an async function.
+function getInstallPlugin() {
+  if (!installPluginP) {
+    installPluginP = import('@capacitor/core')
+      .then(({ registerPlugin }) => ({ Install: registerPlugin('Install') }))
+      .catch(err => {
+        installPluginP = null
+        throw err
+      })
+  }
+  return installPluginP
 }
 
 function mapInstallError(err) {
@@ -303,7 +324,7 @@ function mapInstallError(err) {
 
 export async function canInstallPackages() {
   if (!MOBILE) return false
-  const Install = await getInstallPlugin()
+  const { Install } = await getInstallPlugin()
   if (typeof Install.canInstall !== 'function') return true
   const res = await Install.canInstall()
   return !!res?.granted
@@ -311,7 +332,7 @@ export async function canInstallPackages() {
 
 export async function openUnknownSourcesSettings() {
   if (!MOBILE) return false
-  const Install = await getInstallPlugin()
+  const { Install } = await getInstallPlugin()
   const res = await Install.openInstallSettings()
   return !!res?.opened
 }
@@ -326,7 +347,7 @@ export async function resumePendingInstall(expectedHash) {
     throw new UpdateError('checksum-missing', 'No valid SHA-256 checksum to verify the download against')
   }
   if (!MOBILE) return
-  const Install = await getInstallPlugin()
+  const { Install } = await getInstallPlugin()
   try {
     await Install.installApk({ fileName: APK_CACHE_FILE, sha256: expectedHash.toLowerCase() })
   } catch (err) {
@@ -354,7 +375,7 @@ export async function downloadAndInstall(url, expectedHash, onProgress = null) {
   }
 
   const normalizedHash = expectedHash.toLowerCase()
-  const Install = await getInstallPlugin()
+  const { Install } = await getInstallPlugin()
 
   let alreadyCached = false
   if (typeof Install.hasCachedApk === 'function') {
@@ -378,7 +399,7 @@ export async function downloadAndInstall(url, expectedHash, onProgress = null) {
       ? await Filesystem.addListener('progress', p => onProgress(p.bytes, p.contentLength))
       : null
     try {
-      await Filesystem.downloadFile({ url, path: APK_CACHE_FILE, directory: Directory.Cache, progress: !!onProgress })
+      await Filesystem.downloadFile({ url, path: APK_CACHE_FILE, directory: Directory.Cache, progress: !!onProgress, connectTimeout: 20000, readTimeout: 60000 })
     } catch (err) {
       try { await Filesystem.deleteFile({ path: APK_CACHE_FILE, directory: Directory.Cache }) } catch { /* ignore */ }
       throw new UpdateError(
