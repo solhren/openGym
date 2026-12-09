@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { validateFood } from './core/validate.js';
 import { CatalogHttpError, catalogProviderQuery, inspectCatalogValue, createCatalogRelay } from './food-catalog.js';
 import {privateBetaConfig} from './catalog-beta.js';
+import { combineRetailCatalogue, openRetailCatalogue } from './catalog-retail.js';
+import { isLocalCatalogId } from '../shared/nutrition-catalog-identity.js';
 
 const scriptURL = new URL('../../scripts/nutrition-local-catalog/worker-client.mjs', import.meta.url);
 const wgerWorkerURL = new URL('../../scripts/nutrition-local-catalog/wger-worker-client.mjs', import.meta.url);
@@ -73,12 +75,16 @@ async function registryCatalogRelay({ registry, createPublicCatalog, onEvent }) 
       opened.push(catalog);
       const manifest = await catalog.inspect();
       if (manifest.sha256 !== entry.catalogueSha256) throw new Error('catalogue-registry-digest-mismatch');
-      const relay = createPublicCatalogRelay({ catalog, onEvent }); await relay.warm();
+      const relay = createPublicCatalogRelay({ catalog, onEvent, registry: true }); await relay.warm();
       const identity = entry.kind + ':' + manifest.sha256;
       if (unique.has(identity)) { opened.pop(); await catalog.close(); }
       else unique.set(identity, relay);
     }
-    if (unique.size) return unique.values().next().value;
+    if (unique.size) {
+      const ciqual = unique.values().next().value;
+      const retail = await openRetailCatalogue(path.dirname(registry));
+      return retail ? combineRetailCatalogue(ciqual, retail) : ciqual;
+    }
     // Removing the last source keeps the authenticated local boundary. No constructor for an
     // external provider is reached and personal Nutrition storage remains available.
     return { localSearch: true, available: false, capabilities: CIQUAL_CAPABILITIES,
@@ -87,7 +93,7 @@ async function registryCatalogRelay({ registry, createPublicCatalog, onEvent }) 
 }
 
 export const CIQUAL_CAPABILITIES = Object.freeze({ schemaVersion: 2, textSearch: 'local', provider: 'ciqual', selection: 'local-only', productIds: true });
-export function createPublicCatalogRelay({ catalog, onEvent = () => {} }) {
+export function createPublicCatalogRelay({ catalog, onEvent = () => {}, registry = false }) {
   let closed = false;
   const fail = (ok, status = 400, code = 'catalog-invalid-query') => { if (!ok) throw new CatalogHttpError(status, code, undefined, 'local-ciqual'); };
   return {
@@ -113,13 +119,13 @@ export function createPublicCatalogRelay({ catalog, onEvent = () => {} }) {
         const tokens = q.match(/[\p{L}\p{N}]+/gu) ?? [];
         fail(tokens.length >= 1 && tokens.length <= 8 && tokens.every(token => token.length <= 40));
         args = { q, page: Number(page), lc };
-      } else fail(params.has('id') !== params.has('code') && (params.has('id') ? /^ciqual:[0-9]{1,8}$/.test(params.get('id')) : /^(?:\d{8}|\d{12,14})$/.test(params.get('code'))));
+      } else fail(params.has('id') !== params.has('code') && (params.has('id') ? (/^ciqual:[0-9]{1,8}$/.test(params.get('id')) || (registry && params.get('id').startsWith('off:') && isLocalCatalogId(params.get('id')))) : /^(?:\d{8}|\d{12,14})$/.test(params.get('code'))));
       try {
         let body;
         if (kind === 'search') body = await catalog.search(args, { signal });
         else {
           // This source has no GTINs. A printed barcode is never treated as an alim_code.
-          const product = params.has('code') ? null : await catalog.product(params.get('id'), { lc, signal });
+          const product = params.has('code') || params.get('id').startsWith('off:') ? null : await catalog.product(params.get('id'), { lc, signal });
           fail(product !== null, 404, 'catalog-not-found');
           body = { product };
         }
