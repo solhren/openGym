@@ -29,10 +29,18 @@ function NutritionCard({ summary, onOpen, onAdd, onScan }) {
     : `${Math.round(summary?.consumedProtein ?? 0)} g ${proteinWord}`
 
   return (
-    <div className="card">
+    <div
+      className="card"
+      style={{
+        border: '1px solid var(--sep-op)',
+        background: summary?.hasGoal
+          ? 'radial-gradient(circle at 95% 5%, color-mix(in srgb, var(--acc) 10%, transparent), transparent 55%), var(--surface)'
+          : undefined,
+      }}
+    >
       <div className="row between bw-head">
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <Button size="sm" variant="tinted" icon="flame" onClick={onOpen}>{t('Nutrition')}</Button>
+          <Button size="sm" variant="tinted" icon="utensils" onClick={onOpen}>{t('Nutrition')}</Button>
           {summary?.hasGoal && (
             <span className={'tag nocap' + (summary.isTrainingDay ? ' acc' : '')}>
               {summary.isTrainingDay ? t('Training day') : t('Rest day')}
@@ -50,9 +58,9 @@ function NutritionCard({ summary, onOpen, onAdd, onScan }) {
       </div>
 
       {summary?.hasGoal ? (
-        <div style={{ marginTop: 10 }}>
+        <div style={{ marginTop: 12 }}>
           <div className="row between" style={{ gap: 8, alignItems: 'baseline' }}>
-            <span style={{ fontWeight: 600, fontSize: 15, color: overGoal ? 'var(--orange)' : 'var(--label)' }}>
+            <span style={{ fontWeight: 600, fontSize: 16, letterSpacing: '-0.015em', color: overGoal ? 'var(--orange)' : 'var(--label)' }}>
               {remainingKcal === null
                 ? `${Math.round(summary.consumedKcal)} kcal`
                 : remainingKcal >= 0
@@ -71,26 +79,33 @@ function NutritionCard({ summary, onOpen, onAdd, onScan }) {
               aria-valuenow={Math.round(summary.consumedKcal)}
               aria-valuemin={0}
               aria-valuemax={Math.round(targetKcal)}
-              style={{ marginTop: 6, height: 6, borderRadius: 99, background: 'var(--surface-3)', overflow: 'hidden' }}
+              style={{ marginTop: 8, height: 8, borderRadius: 999, background: 'var(--surface-3)', overflow: 'hidden' }}
             >
               <div
                 style={{
                   width: `${kcalPct}%`,
                   height: '100%',
-                  borderRadius: 99,
-                  background: overGoal ? 'var(--orange)' : 'var(--acc)',
+                  borderRadius: 999,
+                  background: overGoal
+                    ? 'var(--orange)'
+                    : 'linear-gradient(90deg, var(--acc), color-mix(in srgb, var(--acc) 76%, #ffffff))',
+                  boxShadow: overGoal
+                    ? '0 0 8px color-mix(in srgb, var(--orange) 35%, transparent)'
+                    : '0 0 8px color-mix(in srgb, var(--acc) 35%, transparent)',
                   transition: 'width var(--med) var(--ease)',
                 }}
               />
             </div>
           )}
-          <div className="muted small" style={{ marginTop: 6, fontVariantNumeric: 'tabular-nums' }}>
-            {proteinText}
+          <div className="muted small" style={{ marginTop: 8, fontVariantNumeric: 'tabular-nums', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: '#4f8cff', flexShrink: 0 }} />
+            <span>{proteinText}</span>
           </div>
         </div>
       ) : summary?.hasData && summary.entryCount > 0 ? (
-        <div className="muted small" style={{ marginTop: 8, fontVariantNumeric: 'tabular-nums' }}>
-          {Math.round(summary.consumedKcal)} kcal · {Math.round(summary.consumedProtein)} g {proteinWord}
+        <div className="muted small" style={{ marginTop: 10, fontVariantNumeric: 'tabular-nums', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--acc)', flexShrink: 0 }} />
+          <span>{Math.round(summary.consumedKcal)} kcal · {Math.round(summary.consumedProtein)} g {proteinWord}</span>
         </div>
       ) : (
         <p className="muted small" style={{ marginBottom: 0 }}>{t('Food journal, recipes and nutrition goals')}</p>

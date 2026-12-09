@@ -44,6 +44,7 @@ node_modules/
 node_modules
 .claude/
 .agents/
+skills-lock.json
 .superpowers/
 
 # Nix build result symlinks

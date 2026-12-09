@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import Icon from '../../components/Icon.jsx'
 import { Button, TextField } from '../../components/ui.jsx'
 import { api } from '../../lib/api.js'
 import { copyText } from '../../lib/clipboard.js'
@@ -55,7 +56,7 @@ function extractCreatedRecord(res, fallbackName, fallbackScopes, secret) {
 
 function CopyableField({ label, value, copied, onCopy, disabled }) {
   return (
-    <div className="nutrition-row">
+    <div className="nutrition-row ai-connector-copy">
       <div>
         <Field label={label}>
           <TextField
@@ -164,8 +165,11 @@ export default function AiConnectors() {
 
   if (DEMO || !user) {
     return (
-      <section className="card">
-        <h2>{t('AI connectors')}</h2>
+      <section className="card ai-connector-card">
+        <div className="ai-connector-head">
+          <span className="ai-connector-badge" aria-hidden="true"><Icon name="sparkles" /></span>
+          <h2>{t('AI connectors')}</h2>
+        </div>
         <p className="muted">
           {t('Connecting external AI assistants (Claude, Gemini, ChatGPT) requires signing into or pairing with a self-hosted openGym HTTPS server.')}
         </p>
@@ -294,13 +298,16 @@ export default function AiConnectors() {
       {connectMessage && <p className="small" role="status">{connectMessage}</p>}
       {copyMessage && <p className="muted small" role="status">{copyMessage}</p>}
 
-      <section className="card">
-        <h2>{t('Claude & Google Gemini (MCP + OAuth 2.1)')}</h2>
-        <div className="nutrition-actions">
-          <Button type="button" variant="primary" onClick={handleConnectClaude}>
+      <section className="card ai-connector-card">
+        <div className="ai-connector-head">
+          <span className="ai-connector-badge" aria-hidden="true"><Icon name="sparkles" /></span>
+          <h2>{t('Claude & Google Gemini (MCP + OAuth 2.1)')}</h2>
+        </div>
+        <div className="nutrition-actions ai-connector-providers">
+          <Button type="button" variant="primary" icon="link" className="ai-provider-pill" onClick={handleConnectClaude}>
             {t('Connect Claude')}
           </Button>
-          <Button type="button" onClick={handleConnectGemini}>
+          <Button type="button" icon="sparkles" className="ai-provider-pill" onClick={handleConnectGemini}>
             {t('Connect Gemini')}
           </Button>
         </div>
@@ -324,13 +331,16 @@ export default function AiConnectors() {
         </p>
       </section>
 
-      <section className="card">
-        <h2>{t('ChatGPT Plus (Custom GPT Actions)')}</h2>
-        <div className="nutrition-actions">
-          <Button type="button" variant="primary" disabled={creating} onClick={handleConnectChatGpt}>
+      <section className="card ai-connector-card">
+        <div className="ai-connector-head">
+          <span className="ai-connector-badge" aria-hidden="true"><Icon name="link" /></span>
+          <h2>{t('ChatGPT Plus (Custom GPT Actions)')}</h2>
+        </div>
+        <div className="nutrition-actions ai-connector-providers">
+          <Button type="button" variant="primary" icon="link" className="ai-provider-pill" disabled={creating} onClick={handleConnectChatGpt}>
             {t('Connect ChatGPT')}
           </Button>
-          <Button type="button" onClick={() => handleCopy('gptPrompt', gptInstructions)}>
+          <Button type="button" icon="copy" className="ai-provider-pill" onClick={() => handleCopy('gptPrompt', gptInstructions)}>
             {copiedKey === 'gptPrompt' ? t('Copied') : t('Copy GPT instructions')}
           </Button>
         </div>
@@ -345,8 +355,11 @@ export default function AiConnectors() {
         </p>
       </section>
 
-      <section className="card">
-        <h2>{t('Personal AI access tokens')}</h2>
+      <section className="card ai-connector-card">
+        <div className="ai-connector-head">
+          <span className="ai-connector-badge" aria-hidden="true"><Icon name="key" /></span>
+          <h2>{t('Personal AI access tokens')}</h2>
+        </div>
         <form onSubmit={handleCreate}>
           <Field label="Token name">
             <TextField
@@ -390,7 +403,7 @@ export default function AiConnectors() {
         </form>
 
         {createdToken && (
-          <div className="nutrition-quick-add" role="status" style={{ borderColor: 'var(--acc)' }}>
+          <div className="nutrition-quick-add ai-connector-secret" role="status" style={{ borderColor: 'var(--acc)' }}>
             <p><strong>{t('Copy this token now. It will not be shown again.')}</strong></p>
             <div className="nutrition-row">
               <div>
@@ -447,8 +460,11 @@ export default function AiConnectors() {
         )}
       </section>
 
-      <section className="card">
-        <h2>{t('Authorized AI apps (OAuth 2.1)')}</h2>
+      <section className="card ai-connector-card">
+        <div className="ai-connector-head">
+          <span className="ai-connector-badge" aria-hidden="true"><Icon name="shield" /></span>
+          <h2>{t('Authorized AI apps (OAuth 2.1)')}</h2>
+        </div>
         {oauthGrants.length === 0 ? (
           !loading && <p className="muted">{t('No OAuth apps connected yet.')}</p>
         ) : (

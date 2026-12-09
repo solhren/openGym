@@ -39,7 +39,7 @@ export function IntakeIndicators({ summary }) {
       const { value, partial, missingCount } = resolveNutrientDisplay(summary, k)
       const target = activeTargets?.[k]
       const remaining = summary.remaining[k] ?? (partial && target != null && value != null ? target - value : null)
-      return <div key={k} className={`nutrition-indicator nutrition-indicator-${k}`}><div className="nutrition-metric-label"><h2>{t(labels[k])}</h2>{k === 'kcal' && <Icon name="flame" />}</div><strong>{fmt(value)}{value != null && <> <small>{k === 'kcal' ? 'kcal' : 'g'}</small></>}{partial && <PartialBadge missing={missingCount} known={value} />}</strong>
+      return <div key={k} className={`nutrition-indicator nutrition-indicator-${k}`}><div className="nutrition-metric-label"><h2>{t(labels[k])}</h2>{k === 'kcal' && <span className="nutrition-kcal-icon" aria-hidden="true"><Icon name="flame" /></span>}</div><strong>{fmt(value)}{value != null && <> <small>{k === 'kcal' ? 'kcal' : 'g'}</small></>}{partial && <PartialBadge missing={missingCount} known={value} />}</strong>
         <GoalStatus target={target} remaining={remaining} overlapping={summary.overlapping}>
           {target > 0 && value != null && <progress max={target} value={Math.min(target, value)} aria-label={t(labels[k])} />}
         </GoalStatus>
@@ -56,7 +56,15 @@ export function IntakeIndicators({ summary }) {
         })}
       </div>
     )}
-    {distribution.totalKcal != null && distribution.totalKcal > 0 && <details className="nutrition-breakdown"><summary>{t('Details')}</summary><p className="muted small">{t('Macro energy distribution (4/4/9)')}: {['protein', 'carbs', 'fat'].map(k => `${t(labels[k])} ${fmt(distribution.percent[k])}%`).join(' · ')}</p></details>}
+    {distribution.totalKcal != null && distribution.totalKcal > 0 && <>
+      <div className="nutrition-macro-bar" aria-hidden="true">
+        {['protein', 'carbs', 'fat'].map(k => {
+          const pct = Math.max(0, distribution.percent[k] ?? 0)
+          return pct > 0 ? <span key={k} className={`nutrition-macro-seg is-${k}`} style={{ flexGrow: pct, flexBasis: 0 }} /> : null
+        })}
+      </div>
+      <details className="nutrition-breakdown"><summary>{t('Details')}</summary><p className="muted small">{t('Macro energy distribution (4/4/9)')}: {['protein', 'carbs', 'fat'].map(k => `${t(labels[k])} ${fmt(distribution.percent[k])}%`).join(' · ')}</p></details>
+    </>}
   </section>
 }
 
@@ -77,7 +85,10 @@ export function HydrationBar({ summary, date, service, status }) {
   }
   return <section className="card nutrition-hydration" aria-label={t('Hydration')}>
     <div className="nutrition-hydration-top">
-      <h2>{t('Hydration')}</h2>
+      <div className="nutrition-hydration-title">
+        <span className="nutrition-hydration-icon" aria-hidden="true"><Icon name="droplet" /></span>
+        <h2>{t('Hydration')}</h2>
+      </div>
       <strong>{fmt(waterMl)}{targetMl != null ? <small> / {fmt(targetMl)} ml</small> : <small> ml</small>}</strong>
     </div>
     {targetMl > 0 && <progress max={targetMl} value={Math.min(targetMl, waterMl)} aria-label={t('Hydration')} />}
@@ -664,9 +675,14 @@ export default function Journal({
 
       return <section className="card nutrition-meal" key={meal} aria-label={t(meals[meal])}>
         <div className="nutrition-meal-heading">
-          <div>
-            <h2>{t(meals[meal])}</h2>
-            <p className="muted small">{entries.length ? <>{fmt(kcalInfo.value)}{kcalInfo.value != null ? ' kcal' : ''}{kcalInfo.partial && <PartialBadge missing={kcalInfo.missingCount} known={kcalInfo.value} />} · {t('{0} entries', entries.length)}</> : t('No food logged in this meal')}</p>
+          <div className="nutrition-meal-heading-left">
+            <span className={`nutrition-meal-badge is-${meal}`} aria-hidden="true">
+              <Icon name={({ breakfast: 'sunrise', lunch: 'sun', dinner: 'moon', snack: 'apple' })[meal] || 'plate'} />
+            </span>
+            <div>
+              <h2>{t(meals[meal])}</h2>
+              <p className="muted small">{entries.length ? <>{fmt(kcalInfo.value)}{kcalInfo.value != null ? ' kcal' : ''}{kcalInfo.partial && <PartialBadge missing={kcalInfo.missingCount} known={kcalInfo.value} />} · {t('{0} entries', entries.length)}</> : t('No food logged in this meal')}</p>
+            </div>
           </div>
           <div className="nutrition-meal-actions">
             {hasMenuActions && (
@@ -681,7 +697,7 @@ export default function Journal({
                 }}
               >
                 <summary aria-label={t('Meal actions for {0}', t(meals[meal]))} title={t('Meal actions')}>
-                  <span aria-hidden="true">⋯</span>
+                  <Icon name="more" />
                   <span className="sr-only">{t('Meal actions')}</span>
                 </summary>
                 <div className="nutrition-meal-menu-popover">

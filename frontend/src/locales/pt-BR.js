@@ -1762,6 +1762,19 @@ export const PT_BR_OVERRIDES = {
   "OpenAPI URL copied and personal token generated below.": "URL OpenAPI copiada e token pessoal gerado abaixo.",
   "OpenAPI URL copied. Paste it into Actions → Import from URL in ChatGPT.": "URL OpenAPI copiada. Cole em Ações → Importar de URL no ChatGPT.",
   "You are connected to my openGym Nutrition journal. Use getNutritionDay and searchFoods to check my meals, macros, sugar, fiber, hydration, and goals, and use logDishes, updateDishEntry, deleteDishEntry, or logWater whenever I ask to record or edit food or water.": "Você está conectado ao meu diário de Nutrição openGym. Use getNutritionDay e searchFoods para conferir refeições, macros, açúcar, fibras, hidratação e metas, e use logDishes, updateDishEntry, deleteDishEntry ou logWater sempre que eu pedir para registrar ou editar alimentos ou água.",
+  "Emerald": "Esmeralda",
+  "Indigo": "Índigo",
+  "Amber": "Âmbar",
+  "Color theme": "Tema de cor",
+  "Classic": "Clássico",
+  "Emerald Forest": "Floresta Esmeralda",
+  "Midnight Slate": "Ardósia Meia-Noite",
+  "Aurora Amethyst": "Aurora Ametista",
+  "Ember Terracotta": "Brasa Terracota",
+  "Ocean Lagoon": "Lagoa Oceano",
+  "Sakura Rose": "Rosa Sakura",
+  "Surfaces and atmosphere across dark and light modes.": "Superfícies e atmosfera nos modos escuro e claro.",
+  "Appearance": "Aparência",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }

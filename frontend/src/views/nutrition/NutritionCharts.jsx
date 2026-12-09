@@ -164,7 +164,10 @@ export function CalorieRing({
             strokeDasharray={circumference}
             strokeDashoffset={dashOffset}
             transform={`rotate(-90 ${center} ${center})`}
-            style={{ transition: 'stroke-dashoffset 220ms cubic-bezier(.32,.72,0,1), stroke 180ms ease' }}
+            style={{
+              transition: 'stroke-dashoffset 220ms cubic-bezier(.32,.72,0,1), stroke 180ms ease',
+              filter: `drop-shadow(0 0 6px color-mix(in srgb, ${arcColor} 45%, transparent))`,
+            }}
           />
         )}
       </svg>

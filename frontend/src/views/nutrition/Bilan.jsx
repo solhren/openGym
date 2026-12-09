@@ -530,7 +530,7 @@ export default function Bilan({
             <div className="bilan-hydration-box" data-hydration-gauge="true">
               <div className="bilan-macro-line">
                 <span className="bilan-macro-label">
-                  <span aria-hidden="true">💧</span>
+                  <Icon name="droplet" className="nutrition-water-icn" />
                   {t('Water')}
                 </span>
                 <span className="bilan-macro-val">
@@ -901,7 +901,7 @@ export default function Bilan({
                     <strong>{fmt(d.totals.kcal ?? 0)} kcal</strong> · {fmt(d.totals.protein ?? 0)} g P
                   </span>
                 )}
-                {d.waterMl > 0 && <span>💧 {fmt(d.waterMl)} ml</span>}
+                {d.waterMl > 0 && <span><Icon name="droplet" className="nutrition-water-icn" /> {fmt(d.waterMl)} ml</span>}
               </span>
             </li>
           ))}

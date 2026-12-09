@@ -31,6 +31,7 @@ import { getMediaStatus, subscribeMediaStatus, pendingRefCount } from '../lib/me
 import { limitsFrom, fmtMB, MB } from '../lib/media-limits.js'
 import { setRestAccent } from '../lib/rest-alert.js'
 import { CUSTOM, accentKey, adjustedIn, applyAccent, cleanHex, inkOn, isGrey } from '../lib/accent.js'
+import { PALETTES, PALETTE_ORDER, cleanPalette } from '../lib/palettes.js'
 import { checkForUpdate, RELEASES_PAGE, AUTOMATIC_UPDATES } from '../lib/update.js'
 import { runInteractiveUpdate } from '../components/UpdatePrompt.jsx'
 import { forgetCoach } from '../lib/coach-api.js'
@@ -389,7 +390,7 @@ export default function Settings({ page = null, find = null, via = null }) {
     plan: () => (mode === 'rotation' ? t('Rotation') : t('Fixed Week')) + ' · ' + shortWeekday(weekStartOf(S) === SUNDAY ? 0 : 1),
     units: () => (S.unit || 'kg') + ' · ' + (LANGS[lang] || lang),
     equipment: () => (S.equipFilterOn && activeProfile ? activeProfile.name : t('Everything')),
-    look: () => themeLabel + ' · ' + accentLabel(S),
+    look: () => themeLabel + ' · ' + t(PALETTES[cleanPalette(S.palette)].label) + ' · ' + accentLabel(S),
     coach: () => (coachLocal?.mode === 'server' ? t('Your server') : coachLocal?.mode === 'byok' ? t('Your API key') : t('Off')),
     data: () => '',
     about: () => 'v' + __APP_VERSION__,
@@ -707,6 +708,14 @@ export default function Settings({ page = null, find = null, via = null }) {
           <span className="lrow-m"><span className="lrow-t">{t('Accent color')}</span></span>
           <span className="lrow-v">{accentLabel(S)}</span>
           <AccentSwatches S={S} update={update} />
+        </div>
+        <div className="lrow" style={{ flexWrap: 'wrap', rowGap: 12, paddingBottom: 14 }}>
+          <span className="lrow-i" style={{ '--tint': 'var(--teal)' }}><Icon name="sparkles" /></span>
+          <span className="lrow-m">
+            <span className="lrow-t">{t('Color theme')}</span>
+            <span className="lrow-s">{t('Surfaces and atmosphere across dark and light modes.')}</span>
+          </span>
+          <PaletteGrid S={S} update={update} />
         </div>
         {/* How the muscle map is drawn. The exercise drawings follow it until they are set below. */}
         <Row icon="figureStrength" iconTint="var(--teal)" title={t('Body diagram')}>
@@ -1231,6 +1240,45 @@ function AccentSwatches({ S, update }) {
     </div>
     {notes.map(n => <span key={n} className="lrow-s swatch-note" style={{ flexBasis: '100%', paddingInlineStart: 41 }}>{n}</span>)}
   </>
+}
+
+function PaletteGrid({ S, update }) {
+  const active = cleanPalette(S.palette)
+  const isLight = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light'
+  const mode = isLight ? 'light' : 'dark'
+  const pick = id => {
+    const defAcc = PALETTES[id].accent
+    const syncAccent = S.accent !== 'custom'
+    update(s => {
+      s.palette = id
+      if (s.accent !== 'custom') s.accent = defAcc
+    })
+    if (syncAccent) setRestAccent(defAcc)
+  }
+  return (
+    <div className="palette-grid" style={{ flexBasis: '100%', paddingInlineStart: 41 }}>
+      {PALETTE_ORDER.map(id => {
+        const p = PALETTES[id]
+        const c = p[mode]
+        const on = active === id
+        return (
+          <button
+            key={id}
+            type="button"
+            className={'palette-tile' + (on ? ' on' : '')}
+            onClick={() => pick(id)}
+            aria-pressed={on}
+          >
+            <span className="palette-preview" style={{ background: c.bg }} aria-hidden="true">
+              <span className="palette-preview-card" style={{ background: c.surface }} />
+              <span className="palette-preview-dot" style={{ background: c.glow, boxShadow: `0 0 6px ${c.glow}` }} />
+            </span>
+            <span className="palette-name">{t(p.label)}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
 function EquipmentCard({ S, update }) {

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Icon from '../../components/Icon.jsx'
 import { Button } from '../../components/ui.jsx'
 import { t } from '../../lib/i18n.js'
 import { fmtDate } from '../../lib/format.js'
@@ -136,7 +137,7 @@ export default function Goals({ data, date, service, status, suggestedKcal = nul
 
             <div className="bilan-goal-meta">
               <span className="bilan-goal-chip" data-water-target="true">
-                💧 {t('Water target')}: <strong>{fmt(goal.waterTargetMl ?? DEFAULT_WATER_TARGET_ML)} ml</strong>
+                <Icon name="droplet" className="nutrition-water-icn" /> {t('Water target')}: <strong>{fmt(goal.waterTargetMl ?? DEFAULT_WATER_TARGET_ML)} ml</strong>
               </span>
               {definedQuality.map(k => {
                 const isMax = k !== 'fiber'
